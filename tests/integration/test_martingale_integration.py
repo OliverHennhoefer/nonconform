@@ -3,25 +3,10 @@
 from __future__ import annotations
 
 import numpy as np
-from sklearn.base import BaseEstimator
 
 from nonconform import ConformalDetector, Split
 from nonconform.martingales import PowerMartingale, SimpleJumperMartingale
-from tests.conftest import MockDetector
-
-
-class DistanceFromMeanDetector(BaseEstimator):
-    """Deterministic detector with scores tied to distance from train mean."""
-
-    def fit(
-        self, X: np.ndarray, y: np.ndarray | None = None
-    ) -> DistanceFromMeanDetector:
-        _ = y
-        self.center_ = np.mean(X, axis=0)
-        return self
-
-    def decision_function(self, X: np.ndarray) -> np.ndarray:
-        return np.linalg.norm(X - self.center_, axis=1)
+from tests.conftest import DistanceFromMeanDetector, MockDetector
 
 
 def test_detector_streaming_p_values_feed_martingale():
