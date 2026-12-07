@@ -35,6 +35,10 @@ def _snapshot_split_detector(detector: object) -> _SplitMonitoringSnapshot:
         raise ValueError("from_split_detector does not support weighted mode.")
 
     calibration = detector._require_calibration()
+    if calibration.groups is not None:
+        raise ValueError(
+            "from_split_detector does not support group-conditional calibration."
+        )
     fitted_models = calibration.models
     if len(fitted_models) != 1:
         raise ValueError("from_split_detector requires exactly one fitted model.")

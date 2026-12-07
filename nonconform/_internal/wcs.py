@@ -11,12 +11,13 @@ from tqdm import tqdm
 from nonconform.structures import ConformalResult
 
 from .constants import Pruning
-from .log_utils import get_logger
 from .validation import (
     as_1d_numeric,
     validate_finite,
     validate_non_negative_finite,
+    validate_optional_seed,
     validate_p_values,
+    validate_probability,
 )
 
 _KDE_MONOTONICITY_TOL = 1e-12
@@ -99,8 +100,9 @@ def run(
     rng: np.random.Generator | None = None,
 ) -> np.ndarray:
     """Run Weighted Conformalized Selection from explicit arrays."""
-    _validate_alpha(alpha)
+    alpha = validate_probability("alpha", alpha)
     _validate_pruning(pruning)
+    validated_seed = validate_optional_seed("seed", seed)
     inputs = _normalize_inputs(
         p_values,
         test_scores,
@@ -109,7 +111,7 @@ def run(
         calib_weights,
     )
     if rng is None:
-        rng = np.random.default_rng(seed)
+        rng = np.random.default_rng(validated_seed)
 
     sum_calib_weight, calib_mass = _calibration_mass(inputs, kde_support)
     rejection_sizes = _rejection_sizes(
@@ -206,12 +208,6 @@ def _validate_kde_arrays(
         raise ValueError(
             "result.metadata['kde']['total_weight'] must be a finite positive value."
         )
-
-
-def _validate_alpha(alpha: float) -> None:
-    """Validate FDR target level."""
-    if not (0.0 < alpha < 1.0):
-        raise ValueError(f"alpha must be in (0, 1), got {alpha}")
 
 
 def _validate_pruning(pruning: Pruning) -> None:
@@ -317,7 +313,7 @@ def _rejection_sizes(
         inputs.test_scores,
         include_self_weight,
     )
-    logger = get_logger("fdr")
+    logger = logging.getLogger("nonconform.fdr")
     iterator = (
         tqdm(range(n_test), desc="Weighted FDR Control")
         if logger.isEnabledFor(logging.INFO)

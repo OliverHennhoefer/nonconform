@@ -44,9 +44,13 @@ def _validate_seed(seed: int | None) -> int | None:
     """Validate a reproducibility seed."""
     if seed is None:
         return None
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+    if (
+        isinstance(seed, bool | np.bool_)
+        or not isinstance(seed, int | np.integer)
+        or seed < 0
+    ):
         raise ValueError("seed must be a non-negative integer or None.")
-    return seed
+    return int(seed)
 
 
 def _validate_score(score: float) -> float:
@@ -131,7 +135,7 @@ class SequentialRankConformalizer:
     @property
     def scores(self) -> np.ndarray:
         """Return the sorted score history as a copy."""
-        return np.asarray(self._sorted_scores, dtype=float).copy()
+        return np.asarray(self._sorted_scores, dtype=float)
 
     def reset(self) -> None:
         """Clear score history and restore the initial RNG state."""
@@ -434,6 +438,10 @@ class ExchangeabilityMonitor:
         if x_array.ndim != 1:
             raise ValueError("x must be a one-dimensional feature vector.")
         self._validate_feature_count(x_array)
+        return self._update_validated(x_array)
+
+    def _update_validated(self, x_array: np.ndarray) -> MonitorState:
+        """Score and update from a feature vector already validated at the boundary."""
         score = self._score_one(x_array)
         p_value = self._conformalizer.update(score)
         martingale_state = self._martingale.update(p_value)
@@ -454,7 +462,7 @@ class ExchangeabilityMonitor:
         """
         self._require_fitted()
         x_array = self._validate_feature_batch("x", x)
-        return [self.update(row) for row in x_array]
+        return [self._update_validated(row) for row in x_array]
 
     def _require_fitted(self) -> None:
         """Raise when the scoring model is unavailable."""

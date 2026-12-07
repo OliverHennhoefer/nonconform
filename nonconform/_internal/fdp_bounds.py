@@ -230,11 +230,11 @@ def build_ecdf_upper_bound(
     n_calibration: int,
     n_test: int,
     confidence: float,
-    n_resamples: int,
+    n_resamples: int | None,
     seed: int | None,
-    lower: float,
-    upper: float,
-    beta: float,
+    lower: float | None,
+    upper: float | None,
+    beta: float | None,
 ) -> tuple[float, np.ndarray | None]:
     """Build method-specific ECDF envelope state."""
     if method == "ks":
@@ -282,9 +282,9 @@ def ecdf_upper_bound_from_params(
     *,
     method: str,
     summary_quantile: float,
-    lower: float,
-    upper: float,
-    beta: float,
+    lower: float | None,
+    upper: float | None,
+    beta: float | None,
     bj_lower_bounds: np.ndarray | None,
     n_test: int,
 ) -> np.ndarray:

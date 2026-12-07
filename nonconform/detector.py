@@ -37,7 +37,6 @@ from ._internal import (
     ScorePolarity,
     TieBreakMode,
     aggregate,
-    ensure_numpy_array,
 )
 from ._internal.detector_config import (
     NESTED_COMPONENTS,
@@ -137,7 +136,6 @@ class BaseConformalDetector(ABC):
         Use `ConformalDetector` for the main implementation.
     """
 
-    @ensure_numpy_array
     @abstractmethod
     def fit(
         self,
@@ -161,7 +159,6 @@ class BaseConformalDetector(ABC):
         """
         raise NotImplementedError("Subclasses must implement fit()")
 
-    @ensure_numpy_array
     def calibrate(
         self,
         x: pd.DataFrame | np.ndarray,
@@ -284,9 +281,10 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
         verbose: If True, displays aggregation progress for multi-model
             strategies. Defaults to False.
         verify_prepared_batch_content: If True (default), weighted reuse mode
-            (``refit_weights=False``) verifies exact batch content identity via
-            hashing. This adds O(n) overhead per checked batch. Set to False to
-            skip content hashing and validate only batch size.
+            (``refit_weights=False``) verifies exact batch content identity
+            against the batch prepared by ``prepare_weights_for()``. Set to
+            False to validate only batch size during weight reuse (inference
+            snapshots still record a batch signature for downstream provenance).
         alpha: FDR target in ``(0, 1)`` used by ``predict()``. ``select()``
             takes its own ``alpha``.
             Defaults to 0.05.
@@ -1136,7 +1134,9 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                 "prepare_weights_for() requires weighted mode with a weight_estimator."
             )
 
-        self._fit_weights_for_batch(x)
+        self._prepared_weights = None
+        x_batch = self._check_batch(x)
+        self._fit_weights_for_batch(x_batch)
         return self
 
     def score_samples(

@@ -44,12 +44,14 @@ def validate_p_values(p_values: np.ndarray) -> None:
 
 def validate_probability(name: str, value: float) -> float:
     """Validate a scalar probability in the open unit interval."""
+    if isinstance(value, bool | np.bool_):
+        raise ValueError(f"{name} must be a numeric value in (0, 1).")
     try:
         scalar = float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{name} must be a numeric value in (0, 1).") from exc
     if not np.isfinite(scalar) or not (0.0 < scalar < 1.0):
-        raise ValueError(f"{name} must be in (0, 1).")
+        raise ValueError(f"{name} must be in (0, 1), got {value!r}.")
     return scalar
 
 
@@ -78,6 +80,8 @@ def validate_optional_seed(name: str, value: int | None) -> int | None:
 
 def validate_positive_finite(name: str, value: float) -> float:
     """Validate a positive finite scalar."""
+    if isinstance(value, bool | np.bool_):
+        raise ValueError(f"{name} must be a positive finite value.")
     try:
         scalar = float(value)
     except (TypeError, ValueError) as exc:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import pickle
 from typing import Self
 
@@ -50,27 +49,6 @@ class FirstFeatureDetector:
     def set_params(self, **params) -> Self:
         self.random_state = params.get("random_state", self.random_state)
         return self
-
-
-@pytest.fixture
-def fdr_records():
-    """Collect warnings emitted on the nonconform.fdr logger."""
-
-    class _ListHandler(logging.Handler):
-        def __init__(self) -> None:
-            super().__init__(level=logging.WARNING)
-            self.records: list[logging.LogRecord] = []
-
-        def emit(self, record: logging.LogRecord) -> None:
-            self.records.append(record)
-
-    logger = logging.getLogger("nonconform.fdr")
-    handler = _ListHandler()
-    logger.addHandler(handler)
-    try:
-        yield handler.records
-    finally:
-        logger.removeHandler(handler)
 
 
 def _rows(rng, labels):

@@ -1,6 +1,6 @@
 [project]
 name = "nonconform"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "A Python library for anomaly detection with statistical guarantees. Wraps any PyOD or scikit-learn detector, controls false alarms (FDR/FPR), and monitors streams for change points."
 authors = [
   { name = "Oliver Hennhoefer", email = "oliver.hennhoefer@mail.de" },
@@ -9,7 +9,6 @@ maintainers = [
   { name = "Oliver Hennhoefer", email = "oliver.hennhoefer@mail.de" }
 ]
 license = { file = "LICENSE" }
-readme = { file = "README.md", content-type = "text/markdown" }
 keywords = [
     "conformal inference",
     "anomaly detection",
@@ -41,11 +40,24 @@ dependencies = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
 path = "nonconform/__init__.py"
+
+# PyPI gets the README without the dark-mode logo: the README shows one logo per
+# GitHub theme via #gh-light-mode-only / #gh-dark-mode-only, which PyPI ignores.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\n *<!-- pypi-strip-start -->(?s:.*?)<!-- pypi-strip-end -->'
+replacement = ""
+ignore-case = false
 
 # pyproject.toml
 [tool.hatch.build.targets.sdist]

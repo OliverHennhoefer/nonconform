@@ -14,18 +14,7 @@ from nonconform.monitoring import (
     SequentialRankConformalizer,
 )
 from nonconform.resampling import CrossValidation
-
-
-class DistanceFromMeanDetector(BaseEstimator):
-    def fit(
-        self, X: np.ndarray, y: np.ndarray | None = None
-    ) -> DistanceFromMeanDetector:
-        _ = y
-        self.center_ = np.mean(X, axis=0)
-        return self
-
-    def decision_function(self, X: np.ndarray) -> np.ndarray:
-        return np.linalg.norm(X - self.center_, axis=1)
+from tests.conftest import DistanceFromMeanDetector
 
 
 class FailingScoreDetector(BaseEstimator):
