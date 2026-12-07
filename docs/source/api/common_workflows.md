@@ -97,6 +97,34 @@ lower-precision score ties remain
 excluded. Certificates can also be copied or pickled while retaining their
 prepared KS band and immutable calibration evidence.
 
+To deploy a single certified threshold without `pickle` or carrying calibration
+arrays, export it as a strict RFC 8259 JSON `CertifiedThreshold` artifact (with
+bit-exact `float64` hex representation and explicit raw-score polarity):
+
+```python
+from nonconform.fdr import CertifiedThreshold, FPRCertificate
+import numpy as np
+
+rng = np.random.default_rng(42)
+calib_scores = rng.normal(size=1_000)
+cert = FPRCertificate.from_scores(calib_scores, confidence=0.95)
+
+artifact = cert.export_threshold(
+    target_fpr=0.05,
+    score_polarity="higher_is_anomalous",
+    metadata={"model_version": "v1"},
+)
+payload = artifact.to_json()
+reloaded = CertifiedThreshold.from_json(payload)
+
+print(reloaded.rule_expression())
+print(reloaded.is_anomalous(5.0))
+```
+
+Pass `score_polarity=detector.score_polarity` when exporting a threshold meant
+to be evaluated directly on a raw scikit-learn normality scorer's
+`decision_function` outputs (`<=` comparison in higher-is-normal coordinates).
+
 With probability at least `confidence` over the clean calibration draw,
 conditional on the independently fitted score map, the certificate covers the
 population inlier false-alarm rate simultaneously at every raw-score threshold.
@@ -513,6 +541,41 @@ print(detector.compute_p_values(x_test))
 
 The explicit setting in this example matches scikit-learn's
 `IsolationForest.decision_function`, where lower values are more abnormal.
+
+## Precomputed anomaly scores
+
+Use `ScoreCalibrator` when anomaly scores come from outside a scikit-learn or
+PyOD detector (for example an LLM judge, embedding distance, neural network, or
+logged production scores). It supports `score_polarity`, `Empirical` /
+`ConditionalEmpirical` / `Probabilistic`, Mondrian `groups=`, precomputed
+importance weights, `select(..., method="bh" | "storey")`, `fpr_bounds()`, and
+`fdp_bounds()` directly on 1D arrays or pandas `Series`:
+
+```python
+import numpy as np
+
+from nonconform import ScoreCalibrator
+
+rng = np.random.default_rng(42)
+calib_scores = rng.normal(size=1_000)
+test_scores = np.r_[rng.normal(size=18), rng.normal(loc=5.0, size=2)]
+
+calibrator = ScoreCalibrator.from_scores(
+    calib_scores,
+    score_polarity="higher_is_anomalous",
+    seed=42,
+)
+selected = calibrator.select(test_scores, alpha=0.05)
+certificate = calibrator.fpr_bounds(confidence=0.95)
+
+print("BH selected:", np.flatnonzero(selected))
+print("5% FPR threshold:", certificate.threshold_for(0.05))
+```
+
+Calibration scores must come from known-normal observations scored by a fixed
+rule that did not train or tune on the calibration set. Pass
+`score_polarity="higher_is_normal"` when lower raw scores indicate stronger
+anomalies (such as log-likelihoods or cosine similarities).
 
 ## Discovery feasibility and bottleneck diagnostics
 

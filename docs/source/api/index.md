@@ -23,6 +23,18 @@ For the public compatibility contract, see
       show_root_heading: true
       heading_level: 3
 
+## Precomputed-Score Calibration
+
+First-class conformal calibration, FDR-controlled selection (BH, Storey-BH, and
+weighted WCS), and simultaneous FPR/FDP certification directly on precomputed
+1D anomaly scores (for example LLM judges, embedding distances, or external
+model outputs).
+
+::: nonconform.calibration
+    options:
+      show_root_heading: true
+      heading_level: 3
+
 ## Resampling Strategies
 
 ::: nonconform.resampling
@@ -63,7 +75,10 @@ separate conditional coverage guarantee; do not cherry-pick constructions.
 For a simultaneous raw-score false-positive-rate curve, use
 `detector.fpr_bounds()` or `result.fpr_bounds()`; both return an immutable
 `FPRCertificate`. `FPRCertificate.from_scores(...)` is the explicit expert
-calibration-score interface. The certificate uses the deterministic finite-sample
+calibration-score interface, and `FPRCertificate.export_threshold(...)` exports
+a single certified cutoff as a portable, strict RFC 8259 JSON
+`CertifiedThreshold` artifact preserving bit-exact `float64` precision and
+raw-score polarity. The certificate uses the deterministic finite-sample
 one-sided KS distribution and supports unweighted `Split` calibration independently
 of the p-value estimator. See the
 [FPR guarantee scope](../user_guide/fdr_control.md#raw-score-false-alarm-control)

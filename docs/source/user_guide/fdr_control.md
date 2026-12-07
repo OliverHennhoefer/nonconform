@@ -134,8 +134,17 @@ thresholds, order, and duplicates.
 
 Certificates support `copy.copy`, `copy.deepcopy`, and pickle roundtrips.
 Restoring a certificate retains its prepared KS critical value and restores
-immutable evidence; it does not recalculate the band. The scoring map used for
-future observations must still be the same one used for calibration.
+immutable evidence; it does not recalculate the band. For cross-language or
+non-pickle production deployment and audit logs, call
+`certificate.export_threshold(target_fpr=..., score_polarity=..., metadata=...)`
+to produce an immutable `CertifiedThreshold` that serializes to strict RFC 8259
+JSON (`to_dict()`, `to_json()`, `save()`, `load()`, `from_json()`). The JSON
+schema represents `±inf` explicitly via `threshold_kind`, preserves bit-exact
+`float64` precision via `threshold_hex`, records the raw comparison direction
+(`>=` for `"higher_is_anomalous"` or `<=` for `"higher_is_normal"`), and
+promotes incoming `float16`/`float32` scores to `float64` inside `select()` and
+`is_anomalous()` so lower-precision tie exclusion is preserved. The scoring map
+used for future observations must still be the same one used for calibration.
 
 The certificate uses the exact finite-sample one-sided KS distribution,
 evaluated deterministically; it has no Monte Carlo seed or resample count.

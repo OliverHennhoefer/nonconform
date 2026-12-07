@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added `ScoreCalibrator` (in `nonconform.calibration` and exported at the
+  package root `nonconform.ScoreCalibrator`) for first-class conformal
+  calibration, p-values, BH/Storey-BH/WCS selection, Mondrian groups, and
+  FPR/FDP certification directly on precomputed 1D anomaly scores without
+  wrapping an `AnomalyDetector`.
+- Added `CertifiedThreshold` (in `nonconform.fdr`) and
+  `FPRCertificate.export_threshold(...)` for portable, strict RFC 8259 JSON
+  threshold export and reload (`to_dict`, `from_dict`, `to_json`, `from_json`,
+  `save`, `load`, `select`, `is_anomalous`, `rule_expression`) with bit-exact
+  `float64` hex serialization, explicit `±inf` encoding, raw-score polarity
+  conversion, and JSON-validated audit metadata.
 - Added `nonconform.diagnostics` (`power_ceiling`, `min_calibration_size`,
   `diagnose_setup`, `diagnose_bottleneck`, `SetupDiagnostics`,
   `BottleneckDiagnostics`, `AlternativeOutcome`) and the
