@@ -9,10 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Strategies print as the call that configured them, listing only arguments
-  that differ from the defaults, for example `Split(n_calib=0.2)`,
-  `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
-  address.
 - Added `nonconform.diagnostics` (`power_ceiling`, `min_calibration_size`,
   `diagnose_setup`, `diagnose_bottleneck`, `SetupDiagnostics`,
   `BottleneckDiagnostics`, `AlternativeOutcome`) and the
@@ -20,6 +16,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feasibility planning and labeled validation bottleneck attribution across
   scoring, calibration, and selection regimes (following Hennhöfer and
   Preisach, arXiv:2603.23205v2).
+
+### Changed
+
+- Empty `select()` warnings on `nonconform.fdr` now cover all batch discovery
+  modes: classical `Empirical` (including grouped calibration),
+  `ConditionalEmpirical` with `tie_break="classical"` (checking the adjusted
+  floor `h(1 / (n + 1))`), weighted mode (reporting calibration `n_eff` and
+  weighted self-atom concentration), and `DerandomizedSplits` (checking the
+  per-split e-value cap `n_calib + 1` against `m / alpha`). Selection results
+  are unchanged.
+
+## [2.2.0] - 2026-12-07
+
+### Added
+
+- Strategies print as the call that configured them, listing only arguments
+  that differ from the defaults, for example `Split(n_calib=0.2)`,
+  `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
+  address.
+- `JackknifeBootstrap.mode` now exposes the configured retention mode
+  (`"plus"` or `"single_model"`), matching `CrossValidation.mode`.
+- `FDPCertificate` now supports `pickle` and `copy.deepcopy`, preserving its
+  prepared envelope without resampling.
 
 ### Changed
 
@@ -42,13 +61,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IsolationForest(n_jobs=2)` keeps two workers, for example inside
   `GridSearchCV`. PyOD detectors default to `n_jobs=1`, which still counts as
   unset.
-- Empty `select()` warnings on `nonconform.fdr` now cover all batch discovery
-  modes: classical `Empirical` (including grouped calibration),
-  `ConditionalEmpirical` with `tie_break="classical"` (checking the adjusted
-  floor `h(1 / (n + 1))`), weighted mode (reporting calibration `n_eff` and
-  weighted self-atom concentration), and `DerandomizedSplits` (checking the
-  per-split e-value cap `n_calib + 1` against `m / alpha`). Selection results
-  are unchanged.
+- An empty `select()` now always logs a warning on `nonconform.fdr` in standard
+  mode. When the p-value floor is not the cause, it reports the smallest
+  p-value and the threshold a single discovery needed, says whether
+  calibration size can be ruled out, asks to check `score_polarity`, and with
+  `Split` points to `fpr_bounds()`. With groups, calibration size stays a
+  possible cause and `fpr_bounds()` is not suggested. Weighted selections are
+  unchanged.
+- Weighted FDR selection (`nonconform.fdr`) now uses standard
+  `logging.getLogger("nonconform.fdr")` without attaching a `StreamHandler` or
+  disabling propagation on the `nonconform` logger. Previously the first
+  weighted selection set the package logger to `INFO` with its own handler, so
+  the `Weighted FDR Control` progress bar (and later strategy progress bars)
+  appeared by default and package warnings bypassed application handlers. The
+  progress bar now appears only when `nonconform.fdr` is enabled for `INFO`,
+  as described in the logging guide; set
+  `logging.getLogger("nonconform").setLevel(logging.INFO)` to restore it.
+- `false_discovery_rate()` and `statistical_power()` now accept Python lists
+  and consistently return built-in `float`. Inputs of different shapes now
+  raise `ValueError` instead of being silently broadcast.
+- Weighted FDR selection now validates `seed` like the rest of the package: a
+  non-negative integer (NumPy integers included) or `None`. Other seed objects
+  that NumPy's `default_rng` accepted, such as `SeedSequence`, now raise
+  `TypeError`. Boolean values are now rejected for numeric parameters such as
+  `alpha`, `delta`, martingale `epsilon`/`jump` and alarm thresholds.
 
 ### Fixed
 
@@ -64,6 +100,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default `simes_kden=2`) used to map it to `1 - delta / n_cal`, which broke
   the conditional guarantee on every calibration draw. Thanks to Chen-Yang Su
   (@chenyangsu) for the original fix in #86.
+- `Probabilistic` now accepts non-`ndarray` calibration/weight inputs, caches
+  its evaluated KDE CDF grid across repeated calls on the same calibration set,
+  and replaces deprecated `scipy.interpolate.interp1d` with `numpy.interp`.
+- `CrossValidation.fit_calibrate()` now deep-copies the detector before fitting
+  each fold, preventing in-place mutation of nested estimators such as
+  `Pipeline` steps.
+- `ExchangeabilityMonitor.from_split_detector()` now rejects group-conditional
+  `Split` detectors instead of silently pooling groups into one monitor.
+- `SimpleJumperMartingale(jump=1.0).update()` no longer emits a
+  `RuntimeWarning` from `log1p(-1.0)`.
+- `SklearnWeightEstimator.fit()` and `BootstrapBaggedWeightEstimator.fit()` now
+  raise a clear `ValueError` on empty test batches, and bagged weighting no
+  longer warns when a base classifier predicts zero weight.
+- `ConformalDetector.prepare_weights_for()` now checks DataFrame feature names
+  consistently with inference methods.
+
+### Security
+
+- Bumped indirect dependency `filelock` from `4.2.1` to `4.3.0`
+  (CVE-2026-144352).
 
 ## [2.1.0] - 2026-11-20
 
@@ -314,7 +370,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped indirect dependency `idna` from `3.10` to `3.15`.
 - Bumped indirect dependency `pymdown-extensions` from `10.16.1` to `10.21.3`.
 
-[Unreleased]: https://github.com/OliverHennhoefer/nonconform/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/OliverHennhoefer/nonconform/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/OliverHennhoefer/nonconform/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/OliverHennhoefer/nonconform/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/OliverHennhoefer/nonconform/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/OliverHennhoefer/nonconform/compare/b8aefdc39fe5116151e9142e94dcb30c99dfd794...v2.0.0

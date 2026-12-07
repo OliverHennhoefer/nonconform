@@ -26,7 +26,7 @@ import logging
 import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from copy import copy, deepcopy
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import numpy as np
@@ -226,6 +226,8 @@ class Split(BaseStrategy):
                     f"Proportional n_calib must be in (0, 1), got {n_calib}"
                 )
             n_calib_abs = math.ceil(n_samples * n_calib)
+        elif isinstance(n_calib, bool):
+            raise TypeError(f"n_calib must be int, float or None, got {type(n_calib)}")
         elif isinstance(n_calib, int):
             if n_calib < 1:
                 raise ValueError(
@@ -566,7 +568,7 @@ class CrossValidation(BaseStrategy):
         Raises:
             ValueError: If k < 2 or not enough samples for specified k.
         """
-        self._detector_list.clear()
+        self._detector_list = []
         self._calibration_ids = []
         x = _as_rows(x)
 
@@ -612,12 +614,12 @@ class CrossValidation(BaseStrategy):
         for train_idx, calib_idx in fold_iterator:
             self._calibration_ids.extend(calib_idx.tolist())
 
-            model = copy(detector)
+            model = deepcopy(detector)
             _try_set_random_state(model, seed)
             model.fit(take_rows(x, train_idx))
 
             if self._mode is ConformalMode.PLUS:
-                self._detector_list.append(deepcopy(model))
+                self._detector_list.append(model)
 
             fold_scores = model.decision_function(take_rows(x, calib_idx))
             n_fold_samples = len(fold_scores)
@@ -626,10 +628,10 @@ class CrossValidation(BaseStrategy):
             calibration_offset += n_fold_samples
 
         if self._mode is ConformalMode.SINGLE_MODEL:
-            model = copy(detector)
+            model = deepcopy(detector)
             _try_set_random_state(model, seed)
             model.fit(x)
-            self._detector_list.append(deepcopy(model))
+            self._detector_list.append(model)
 
         return self._detector_list, self._calibration_set
 
@@ -941,7 +943,7 @@ class JackknifeBootstrap(BaseStrategy):
         return {
             "n_bootstraps": self._n_bootstraps,
             "aggregation_method": self._aggregation_method,
-            "mode": self._mode.value,
+            "mode": self.mode,
         }
 
     @property
@@ -953,6 +955,11 @@ class JackknifeBootstrap(BaseStrategy):
     def aggregation_method(self) -> BootstrapAggregationMethod:
         """Aggregation method for OOB predictions."""
         return self._aggregation_method
+
+    @property
+    def mode(self) -> Literal["plus", "single_model"]:
+        """User-facing model retention mode."""
+        return "plus" if self._mode is ConformalMode.PLUS else "single_model"
 
 
 __all__ = [

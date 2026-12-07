@@ -106,8 +106,13 @@ def false_discovery_rate(y: np.ndarray, y_hat: np.ndarray) -> float:
         >>> float(false_discovery_rate(y, y_hat))
         0.5
     """
-    y_true = y.astype(bool)
-    y_pred = y_hat.astype(bool)
+    y_true = np.asarray(y, dtype=bool)
+    y_pred = np.asarray(y_hat, dtype=bool)
+    if y_true.shape != y_pred.shape:
+        raise ValueError(
+            "y and y_hat must have the same shape, "
+            f"got {y_true.shape} and {y_pred.shape}."
+        )
 
     true_positives = np.sum(y_pred & y_true)
     false_positives = np.sum(y_pred & ~y_true)
@@ -117,7 +122,7 @@ def false_discovery_rate(y: np.ndarray, y_hat: np.ndarray) -> float:
     if total_predicted_positives == 0:
         return 0.0
 
-    return false_positives / total_predicted_positives
+    return float(false_positives / total_predicted_positives)
 
 
 def statistical_power(y: np.ndarray, y_hat: np.ndarray) -> float:
@@ -145,8 +150,13 @@ def statistical_power(y: np.ndarray, y_hat: np.ndarray) -> float:
         >>> float(statistical_power(y, y_hat))
         0.5
     """
-    y_bool = y.astype(bool)
-    y_hat_bool = y_hat.astype(bool)
+    y_bool = np.asarray(y, dtype=bool)
+    y_hat_bool = np.asarray(y_hat, dtype=bool)
+    if y_bool.shape != y_hat_bool.shape:
+        raise ValueError(
+            "y and y_hat must have the same shape, "
+            f"got {y_bool.shape} and {y_hat_bool.shape}."
+        )
 
     true_positives = np.sum(y_bool & y_hat_bool)
     false_negatives = np.sum(y_bool & ~y_hat_bool)
@@ -155,7 +165,7 @@ def statistical_power(y: np.ndarray, y_hat: np.ndarray) -> float:
     if total_actual_positives == 0:
         return 0.0
 
-    return true_positives / total_actual_positives
+    return float(true_positives / total_actual_positives)
 
 
 __all__ = [

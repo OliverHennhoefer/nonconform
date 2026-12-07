@@ -1,10 +1,8 @@
 <h1 align="center">
-  <a href="https://oliverhennhoefer.github.io/nonconform/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OliverHennhoefer/nonconform/main/docs/source/assets/logo-dark.svg">
-      <img src="https://raw.githubusercontent.com/OliverHennhoefer/nonconform/main/docs/source/assets/logo-light.svg" alt="nonconform" width="420">
-    </picture>
-  </a>
+  <a href="https://oliverhennhoefer.github.io/nonconform/#gh-light-mode-only"><img src="https://raw.githubusercontent.com/OliverHennhoefer/nonconform/main/docs/source/assets/logo-light.svg" alt="nonconform" width="420"></a>
+  <!-- pypi-strip-start -->
+  <a href="https://oliverhennhoefer.github.io/nonconform/#gh-dark-mode-only"><img src="https://raw.githubusercontent.com/OliverHennhoefer/nonconform/main/docs/source/assets/logo-dark.svg" alt="nonconform" width="420"></a>
+  <!-- pypi-strip-end -->
 </h1>
 
 <p align="center">

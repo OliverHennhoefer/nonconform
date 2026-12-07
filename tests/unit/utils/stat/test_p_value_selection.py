@@ -2,35 +2,12 @@
 
 from __future__ import annotations
 
-import logging
-
 import numpy as np
 import pytest
 from scipy.stats import false_discovery_control
 
 from nonconform._internal import p_value_selection as selection
 from nonconform.scoring import calculate_p_val
-
-
-@pytest.fixture
-def fdr_records():
-    """Collect records emitted on the nonconform.fdr logger."""
-
-    class _ListHandler(logging.Handler):
-        def __init__(self) -> None:
-            super().__init__(level=logging.WARNING)
-            self.records: list[logging.LogRecord] = []
-
-        def emit(self, record: logging.LogRecord) -> None:
-            self.records.append(record)
-
-    logger = logging.getLogger("nonconform.fdr")
-    handler = _ListHandler()
-    logger.addHandler(handler)
-    try:
-        yield handler.records
-    finally:
-        logger.removeHandler(handler)
 
 
 def _step_up(p_values: np.ndarray, level: float) -> np.ndarray:
