@@ -43,6 +43,37 @@ def conditional_p_grid(
         raw = np.array([1.0 / (n + 1)], dtype=float)
     else:
         raw = np.arange(1, n + 2, dtype=float) / (n + 1)
+    return _apply_conditional_map(raw, n, estimation)
+
+
+def conditional_p_infimum(n_calib: int, estimation: ConditionalEmpirical) -> float:
+    """Return the conditional map at a raw p-value of zero.
+
+    Randomized base p-values can approach zero, but the conditional calibration
+    map is applied afterwards, so ``h(0)`` lower-bounds every attainable
+    output (for example DKWM adds a fixed ``O(sqrt(log(1/delta) / n))`` term).
+    """
+    n = validate_positive_integer("n_calib", n_calib)
+    return float(_apply_conditional_map(np.zeros(1, dtype=float), n, estimation)[0])
+
+
+def storey_min_null_proportion(n_calib: int, n_test: int) -> float:
+    """Return the smallest null proportion Storey's estimator can produce.
+
+    ``storey_null_proportion`` returns ``(1 + #{p >= lambda}) / (m (1 - lambda))``,
+    which is smallest when no p-value reaches ``lambda``.
+    """
+    from .p_value_selection import _storey_grid_index
+
+    n = validate_positive_integer("n_calib", n_calib)
+    m = validate_positive_integer("n_test", n_test)
+    return (n + 1) / (m * (n + 1 - _storey_grid_index(n)))
+
+
+def _apply_conditional_map(
+    raw: np.ndarray, n: int, estimation: ConditionalEmpirical
+) -> np.ndarray:
+    """Evaluate a ``ConditionalEmpirical`` calibration map at raw p-values."""
     cached_fs = (
         estimation._mc_correction_cache.get((n, estimation._delta))
         if estimation._method == "mc"

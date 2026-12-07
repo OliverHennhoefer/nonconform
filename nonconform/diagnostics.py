@@ -24,7 +24,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -37,6 +38,7 @@ from ._internal.diagnostics import (
     classical_p_min,
     compute_score_tail_metrics,
     conditional_p_grid,
+    conditional_p_infimum,
     evaluate_randomized_bh,
     evaluate_wcs_pruning,
     evaluate_weighted_randomized_wcs,
@@ -44,6 +46,7 @@ from ._internal.diagnostics import (
     exact_classical_k_min,
     min_calib_for_bh,
     min_calib_for_fpr,
+    storey_min_null_proportion,
     weighted_weight_diagnostics,
 )
 from ._internal.math_utils import false_discovery_rate, statistical_power
@@ -450,12 +453,21 @@ def _resolve_anomaly_count(
 
 @contextmanager
 def _preserve_detector_state(detector: ConformalDetector) -> Iterator[None]:
-    """Keep all mutable inference caches untouched during diagnostics."""
+    """Keep all mutable inference caches untouched during diagnostics.
+
+    Weighted diagnostics may refit weights on the diagnostic batch, which
+    calls ``weight_estimator.fit()``. The user's estimator is swapped for a
+    deep copy for the duration, so its fitted state (and any batch signature
+    it stores) stays bound to the batch the user prepared.
+    """
     saved = (
         detector._last_result,
         detector._last_selection_result,
         detector._prepared_weights,
+        detector.weight_estimator,
     )
+    if detector.weight_estimator is not None:
+        detector.weight_estimator = deepcopy(detector.weight_estimator)
     try:
         yield
     finally:
@@ -463,6 +475,7 @@ def _preserve_detector_state(detector: ConformalDetector) -> Iterator[None]:
             detector._last_result,
             detector._last_selection_result,
             detector._prepared_weights,
+            detector.weight_estimator,
         ) = saved
 
 
@@ -813,6 +826,59 @@ def _diagnose_unweighted_setup(
             notes=tuple(notes),
         )
 
+    # Storey can only make discovery easier than BH through pi0_hat < 1, so
+    # feasibility uses the smallest null proportion the estimator can return.
+    # This keeps any_rank_feasible=False a hard impossibility for Storey too.
+    pi0_floor = (
+        storey_min_null_proportion(n_calib, n_test) if method == "storey" else 1.0
+    )
+    if method == "storey":
+        notes.append(
+            "Storey-BH feasibility uses the most favorable null-proportion "
+            f"estimate pi0_hat = {pi0_floor:.3g} (no p-value at or above "
+            "lambda), so k_min is a lower bound; with pi0_hat near 1 the BH "
+            "values apply. delta_bh and min_calibration_size refer to plain BH."
+        )
+
+    if (
+        isinstance(estimation, ConditionalEmpirical)
+        and estimation._tie_break is TieBreakMode.RANDOMIZED
+    ):
+        p_inf = conditional_p_infimum(n_calib, estimation)
+        k_min = bh_min_feasible_rank(p_inf * pi0_floor, n_test, alpha)
+        any_feasible = k_min <= n_test
+        notes.append(
+            "Randomized ConditionalEmpirical applies its calibration map after "
+            f"randomization, so no p-value can fall below h(0) = {p_inf:.4g}; "
+            "p_min is that infimum and k_min the rank it would need."
+        )
+        if not any_feasible:
+            notes.append(
+                "No rank is feasible: no discovery is possible for any detector "
+                "under this calibration size, delta, and alpha."
+            )
+        return SetupDiagnostics(
+            regime=(
+                "conditional_randomized_storey"
+                if method == "storey"
+                else "conditional_randomized_bh"
+            ),
+            n_calib=n_calib,
+            n_test=n_test,
+            alpha=alpha,
+            n_anomalies=n_anomalies,
+            p_min=p_inf,
+            k_min=k_min,
+            any_rank_feasible=any_feasible,
+            delta_bh=(
+                None if n_anomalies is None else p_inf / (alpha * n_anomalies / n_test)
+            ),
+            power_ceiling=None,
+            min_calibration_size=None,
+            fpr_floor=fpr_floor,
+            notes=tuple(notes),
+        )
+
     if (
         isinstance(estimation, Empirical)
         and estimation._tie_break is TieBreakMode.RANDOMIZED
@@ -845,11 +911,15 @@ def _diagnose_unweighted_setup(
         assert isinstance(estimation, ConditionalEmpirical)
         grid = conditional_p_grid(n_calib, estimation, single_floor=False)
         p_min = float(grid[0])
-        k_min = bh_min_feasible_rank(p_min, n_test, alpha)
+        k_min = bh_min_feasible_rank(p_min * pi0_floor, n_test, alpha)
     else:
         grid = None
         p_min = classical_p_min(n_calib)
-        k_min = exact_classical_k_min(n_calib, n_test, alpha)
+        k_min = (
+            bh_min_feasible_rank(p_min * pi0_floor, n_test, alpha)
+            if method == "storey"
+            else exact_classical_k_min(n_calib, n_test, alpha)
+        )
 
     any_feasible = k_min <= n_test
     delta_bh = None if n_anomalies is None else p_min / (alpha * n_anomalies / n_test)
@@ -896,8 +966,8 @@ def _diagnose_unweighted_setup(
         )
     elif not any_feasible:
         notes.append(
-            "No BH rank is feasible (p_min > alpha): no discovery is possible "
-            "for any detector under this calibration size and alpha."
+            "No rank is feasible: no discovery is possible for any detector "
+            "under this calibration size and alpha."
         )
 
     if is_conditional:
@@ -1387,6 +1457,25 @@ def diagnose_bottleneck(
                 )
             )
 
+    if not is_split and not is_derandomized:
+        # Resampled strategies reuse calibration scores across folds; the
+        # repository documents them as having no finite-sample FDR guarantee,
+        # and switching the selection procedure does not restore one.
+        strategy_name = type(detector.strategy).__name__
+        alternatives = [
+            replace(
+                alt,
+                guarantee=(
+                    f"Reference only under {strategy_name}: no finite-sample "
+                    "guarantee (resampled calibration). Under Split: "
+                    f"{alt.guarantee}"
+                ),
+            )
+            if not alt.guarantee.startswith("Reference only")
+            else alt
+            for alt in alternatives
+        ]
+
     bottleneck, recommendations = _attribute_bottleneck(
         setup=setup,
         realized_power=realized_power,
@@ -1532,12 +1621,26 @@ def _attribute_bottleneck(
                 "marginal FDR control suffices."
             )
 
-    if not recs:
+    if not recs and setup.power_ceiling is not None:
         recs.append(
             "Both the setup ceiling and score tail recall support the target, "
             "suggesting calibration-sample variability or procedure-level "
             "conservatism; compare alternatives and inspect stability across "
             "calibration splits."
+        )
+    elif not recs:
+        marker_note = (
+            " (weighted n_eff and self-atom markers are descriptive, not a "
+            "rejection boundary)"
+            if is_weighted
+            else ""
+        )
+        recs.append(
+            "Score tail recall supports the target, but no exact setup power "
+            f"ceiling is available for this regime{marker_note}, so a "
+            "calibration-size limit is not ruled out. Compare alternatives, "
+            "try a larger calibration set or smaller batches, and inspect "
+            "stability across calibration splits."
         )
 
     return bottleneck, recs

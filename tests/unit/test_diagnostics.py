@@ -283,7 +283,7 @@ def test_diagnose_setup_standalone_modes_and_summaries():
     assert s_imp.n_anomalies == 5
     assert s_imp.any_rank_feasible is False
     assert s_imp.power_ceiling == 0.0
-    assert any("No BH rank is feasible" in n for n in s_imp.notes)
+    assert any("No rank is feasible" in n for n in s_imp.notes)
 
     # Storey-BH standalone
     s_storey = diagnose_setup(
@@ -915,3 +915,121 @@ def test_diagnostics_with_dataframe_and_isolation_forest():
     assert report.bottleneck == "none"
     assert report.realized_power >= 0.8
     assert isinstance(report.alternatives[0], AlternativeOutcome)
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: Storey feasibility, randomized conditional floor, resampled
+# guarantee labels, weight-estimator isolation
+# ---------------------------------------------------------------------------
+
+
+def test_storey_setup_feasibility_uses_smallest_null_proportion():
+    # BH: 1/6 > alpha * k / m for every k <= 100 at alpha=0.05.
+    bh = diagnose_setup(n_calib=5, n_test=100, alpha=0.05, method="bh")
+    assert bh.any_rank_feasible is False
+    # Storey: when every p-value is 1/6, pi0_hat = 0.02 and all points are
+    # selected, so the setup must not be reported as infeasible.
+    storey = diagnose_setup(n_calib=5, n_test=100, alpha=0.05, method="storey")
+    assert storey.any_rank_feasible is True
+    p_values = np.full(100, 1 / 6)
+    from nonconform._internal.p_value_selection import adjusted_p_values
+
+    selected = adjusted_p_values(p_values, method="storey", n_calibration=5) <= 0.05
+    assert int(selected.sum()) >= storey.k_min
+    assert any("most favorable null-proportion" in n for n in storey.notes)
+
+
+def test_randomized_conditional_setup_keeps_adjusted_floor():
+    est = ConditionalEmpirical(method="dkwm", delta=0.05, tie_break="randomized")
+    setup = diagnose_setup(n_calib=10, n_test=100, alpha=0.05, estimation=est)
+    assert setup.regime == "conditional_randomized_bh"
+    assert setup.any_rank_feasible is False
+    est.set_seed(0)
+    p_values = est.compute_p_values(
+        np.full(200, 99.0), np.random.default_rng(0).normal(size=10), None
+    )
+    assert setup.p_min is not None
+    assert float(np.min(p_values)) >= setup.p_min - 1e-12
+    assert any("h(0)" in n for n in setup.notes)
+
+
+def test_resampled_alternatives_do_not_claim_finite_sample_guarantees():
+    x_ref, x_val, y_val = _make_split_dataset(
+        seed=31, n_ref=400, n_in=45, n_an=5, shift=6.0
+    )
+    det = ConformalDetector(
+        detector=_FirstColDetector(),
+        strategy=CrossValidation(k=4),
+        score_polarity="higher_is_anomalous",
+        seed=0,
+    ).fit(x_ref)
+    report = det.diagnose(x_val, y_val, alpha=0.10)
+    assert report.alternatives
+    for alt in report.alternatives:
+        assert alt.guarantee.startswith("Reference only")
+        assert "CrossValidation" in alt.guarantee or "NO " in alt.guarantee
+
+
+def test_weighted_diagnose_does_not_refit_users_weight_estimator():
+    import pickle
+
+    rng = np.random.default_rng(5)
+    x_ref = rng.normal(size=(600, 3))
+    batch_a = rng.normal(size=(80, 3))
+    batch_b = rng.normal(loc=0.8, size=(80, 3))
+    y_b = np.r_[np.zeros(76, dtype=int), np.ones(4, dtype=int)]
+    det = ConformalDetector(
+        detector=_WeightShiftDetector(),
+        strategy=Split(n_calib=300),
+        weight_estimator=logistic_weight_estimator(),
+        score_polarity="higher_is_anomalous",
+        seed=0,
+    ).fit(x_ref)
+    det.prepare_weights_for(batch_a)
+    estimator = det.weight_estimator
+    before = pickle.dumps(estimator)
+
+    det.diagnose(batch_b, y_b, alpha=0.1)
+    det.diagnose(x=batch_b, alpha=0.1)
+
+    assert det.weight_estimator is estimator
+    assert pickle.dumps(det.weight_estimator) == before
+
+
+def test_no_ceiling_fallback_does_not_claim_setup_supports_target():
+    from nonconform.diagnostics import _attribute_bottleneck
+
+    setup = diagnose_setup(n_calib=300, n_test=200, alpha=0.05, n_anomalies=10)
+    weighted_setup = SetupDiagnostics(
+        regime="weighted_wcs",
+        n_calib=300,
+        n_test=200,
+        alpha=0.05,
+        n_anomalies=10,
+        p_min=None,
+        k_min=None,
+        any_rank_feasible=None,
+        delta_bh=None,
+        power_ceiling=None,
+        min_calibration_size=None,
+        fpr_floor=None,
+    )
+    kind, recs = _attribute_bottleneck(
+        setup=weighted_setup,
+        realized_power=0.0,
+        target_power=0.5,
+        auroc=1.0,
+        tail_recall=1.0,
+        tail_fpr=0.0025,
+        fraction_above_calib_max=1.0,
+        fraction_at_calib_max=0.0,
+        calib_max_tie_count=1,
+        alternatives=(),
+        is_weighted=True,
+        pruning=Pruning.HOMOGENEOUS,
+    )
+    assert kind == "calibration_or_procedure"
+    assert not any("Both the setup ceiling" in r for r in recs)
+    assert any("no exact setup power ceiling" in r for r in recs)
+    assert any("descriptive" in r for r in recs)
+    assert setup.power_ceiling is not None
