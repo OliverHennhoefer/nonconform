@@ -263,3 +263,54 @@ def test_fdp_documentation_snippets(
     ]
     realized = np.count_nonzero(selected & (labels == 0)) / np.count_nonzero(selected)
     assert realized <= bound
+
+
+def _run_notebook(name: str) -> dict:
+    example_path = Path(__file__).parents[2] / "examples" / f"{name}.ipynb"
+    notebook = json.loads(example_path.read_text(encoding="utf-8"))
+    namespace = {"__name__": "__main__"}
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "code":
+            source = "".join(cell["source"])
+            exec(compile(source, str(example_path), "exec"), namespace)
+    return namespace
+
+
+def test_precomputed_scores_notebook_smoke():
+    namespace = _run_notebook("precomputed_scores")
+
+    selected = namespace["selected"]
+    is_anomaly = namespace["is_anomaly"]
+    assert list(selected.index) == list(namespace["batch"].index)
+    assert np.all(selected.to_numpy()[is_anomaly])
+    rule = namespace["rule"]
+    assert np.isfinite(rule.threshold)
+    assert rule.comparison == "<="
+    assert rule.certified_fpr_upper_bound <= 0.05
+    np.testing.assert_array_equal(
+        namespace["flagged_by_rule"].to_numpy(),
+        namespace["batch"].to_numpy() <= rule.threshold,
+    )
+
+
+def test_threshold_export_notebook_smoke():
+    namespace = _run_notebook("threshold_export")
+
+    artifact = namespace["artifact"]
+    assert artifact.comparison == "<="
+    assert artifact.n_calibration == 2_000
+    assert artifact.certified_fpr_upper_bound <= 0.05
+    assert namespace["reloaded"] == artifact
+    flags = namespace["flags"]
+    assert np.all(flags[-5:])
+    np.testing.assert_array_equal(namespace["portable_flags"], flags)
+
+
+def test_discovery_diagnostics_notebook_smoke():
+    namespace = _run_notebook("discovery_diagnostics")
+
+    ceilings = namespace["ceilings"]
+    assert ceilings["power_ceiling"].is_monotonic_increasing
+    assert namespace["small_report"].bottleneck == "setup"
+    assert namespace["large_report"].bottleneck == "none"
+    assert namespace["large_report"].realized_power == 1.0

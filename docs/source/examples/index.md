@@ -60,6 +60,9 @@ run `!pip install "nonconform[data,pyod]"` in a first cell.
 | Group-conditional p-values | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/group_conditional.ipynb) |
 | Derandomized e-values | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/derandomized_e_values.ipynb) |
 | Exchangeability martingale on fraud data | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/exchangeability_martingale.ipynb) |
+| Calibrate scores from any model with `ScoreCalibrator` | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/precomputed_scores.ipynb) |
+| Export a certified threshold for deployment | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/threshold_export.ipynb) |
+| Plan calibration size and diagnose empty selections | [Open in Colab](https://colab.research.google.com/github/OliverHennhoefer/nonconform/blob/main/examples/discovery_diagnostics.ipynb) |
 
 A successful run shows that the code executes on the displayed data. It does
 not verify the assumptions behind a statistical claim; see

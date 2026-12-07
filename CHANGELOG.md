@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-07
+
 ### Added
 
 - Added `ScoreCalibrator` (in `nonconform.calibration` and exported at the
@@ -27,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feasibility planning and labeled validation bottleneck attribution across
   scoring, calibration, and selection regimes (following Hennhöfer and
   Preisach, arXiv:2603.23205v2).
+- Example notebooks for the new features: `precomputed_scores.ipynb`
+  (`ScoreCalibrator`), `threshold_export.ipynb` (`CertifiedThreshold`) and
+  `discovery_diagnostics.ipynb` (`nonconform.diagnostics`), each covered by a
+  smoke test and linked from the examples page.
 
 ### Changed
 
@@ -381,7 +387,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped indirect dependency `idna` from `3.10` to `3.15`.
 - Bumped indirect dependency `pymdown-extensions` from `10.16.1` to `10.21.3`.
 
-[Unreleased]: https://github.com/OliverHennhoefer/nonconform/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/OliverHennhoefer/nonconform/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/OliverHennhoefer/nonconform/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/OliverHennhoefer/nonconform/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/OliverHennhoefer/nonconform/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/OliverHennhoefer/nonconform/compare/v2.0.0...v2.0.1
