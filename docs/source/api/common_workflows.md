@@ -97,6 +97,34 @@ lower-precision score ties remain
 excluded. Certificates can also be copied or pickled while retaining their
 prepared KS band and immutable calibration evidence.
 
+To deploy a single certified threshold without `pickle` or carrying calibration
+arrays, export it as a strict RFC 8259 JSON `CertifiedThreshold` artifact (with
+bit-exact `float64` hex representation and explicit raw-score polarity):
+
+```python
+from nonconform.fdr import CertifiedThreshold, FPRCertificate
+import numpy as np
+
+rng = np.random.default_rng(42)
+calib_scores = rng.normal(size=1_000)
+cert = FPRCertificate.from_scores(calib_scores, confidence=0.95)
+
+artifact = cert.export_threshold(
+    target_fpr=0.05,
+    score_polarity="higher_is_anomalous",
+    metadata={"model_version": "v1"},
+)
+payload = artifact.to_json()
+reloaded = CertifiedThreshold.from_json(payload)
+
+print(reloaded.rule_expression())
+print(reloaded.is_anomalous(5.0))
+```
+
+Pass `score_polarity=detector.score_polarity` when exporting a threshold meant
+to be evaluated directly on a raw scikit-learn normality scorer's
+`decision_function` outputs (`<=` comparison in higher-is-normal coordinates).
+
 With probability at least `confidence` over the clean calibration draw,
 conditional on the independently fitted score map, the certificate covers the
 population inlier false-alarm rate simultaneously at every raw-score threshold.

@@ -68,6 +68,7 @@ PUBLIC_MODULE_EXPORTS = {
         "TieBreakMode",
     ],
     "nonconform.fdr": [
+        "CertifiedThreshold",
         "EValueSelectionResult",
         "FDPCertificate",
         "FPRCertificate",
