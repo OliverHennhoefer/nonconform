@@ -55,9 +55,25 @@ def test_probabilistic_accepts_list_inputs_and_caches_cdf_grid(
 
     # Second call with identical calibration data should reuse cached CDF grid
     # without calling KDE.evaluate again.
-    def _fail_evaluate(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("KDE.evaluate should not be called on cache hit")
+    from unittest.mock import MagicMock
 
-    monkeypatch.setattr(est._kde_model, "evaluate", _fail_evaluate)
+    spy = MagicMock(wraps=est._kde_model.evaluate)
+    monkeypatch.setattr(est._kde_model, "evaluate", spy)
     second = est.compute_p_values([0.0, 2.0], calib)
+    spy.assert_not_called()
     np.testing.assert_allclose(first, second)
+
+
+def test_probabilistic_rejects_non_positive_kde_normalizer(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    kdepy = pytest.importorskip("KDEpy", reason="KDEpy not installed")
+
+    def _zero_pdf(self: object, n_points: int) -> tuple[np.ndarray, np.ndarray]:
+        return np.linspace(0.0, 1.0, n_points), np.zeros(n_points, dtype=float)
+
+    monkeypatch.setattr(kdepy.FFTKDE, "evaluate", _zero_pdf)
+    est = Probabilistic(n_trials=0)
+    est.set_seed(0)
+    with pytest.raises(ValueError, match="normalization constant"):
+        est.compute_p_values([0.5], np.linspace(0.0, 1.0, 30))
