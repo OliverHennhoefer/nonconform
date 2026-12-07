@@ -4,10 +4,13 @@ This module provides a mock detector that implements the AnomalyDetector
 protocol for unit testing.
 """
 
+import logging
 from copy import deepcopy
 from typing import Any, Self
 
 import numpy as np
+import pytest
+from sklearn.base import BaseEstimator
 
 
 class MockDetector:
@@ -108,3 +111,36 @@ class MockDetector:
         new._fitted = self._fitted
         new._training_size = self._training_size
         return new
+
+
+class DistanceFromMeanDetector(BaseEstimator):
+    """Deterministic detector with scores tied to distance from train mean."""
+
+    def fit(self, X: np.ndarray, y: np.ndarray | None = None) -> Self:
+        _ = y
+        self.center_ = np.mean(X, axis=0)
+        return self
+
+    def decision_function(self, X: np.ndarray) -> np.ndarray:
+        return np.linalg.norm(X - self.center_, axis=1)
+
+
+@pytest.fixture
+def fdr_records():
+    """Collect warnings emitted on the nonconform.fdr logger."""
+
+    class _ListHandler(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__(level=logging.WARNING)
+            self.records: list[logging.LogRecord] = []
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.records.append(record)
+
+    logger = logging.getLogger("nonconform.fdr")
+    handler = _ListHandler()
+    logger.addHandler(handler)
+    try:
+        yield handler.records
+    finally:
+        logger.removeHandler(handler)

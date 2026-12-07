@@ -23,6 +23,7 @@ from ._internal import fdp_bounds as _fdp_bounds
 from ._internal import fpr_bounds as _fpr_bounds
 from ._internal import validation as _validation
 from ._internal import wcs as _wcs
+from ._internal.validation import validate_probability
 
 
 @dataclass(slots=True, frozen=True)
@@ -107,6 +108,66 @@ class FDPCertificate:
             f"boost={self.boost})"
         )
 
+    def __reduce__(
+        self,
+    ) -> tuple[
+        Callable[
+            [
+                np.ndarray,
+                np.ndarray,
+                np.ndarray,
+                np.ndarray | None,
+                _fdp_bounds.Envelope,
+            ],
+            FDPCertificate,
+        ],
+        tuple[
+            np.ndarray,
+            np.ndarray,
+            np.ndarray,
+            np.ndarray | None,
+            _fdp_bounds.Envelope,
+        ],
+    ]:
+        """Rebuild immutable evidence while retaining the prepared envelope."""
+        return self._from_state, (
+            self._p_values,
+            self._support,
+            self._counts,
+            self._prefix_minima,
+            self._envelope,
+        )
+
+    @classmethod
+    def _from_state(
+        cls,
+        p_values: np.ndarray,
+        support: np.ndarray,
+        counts: np.ndarray,
+        prefix_minima: np.ndarray | None,
+        envelope: _fdp_bounds.Envelope,
+    ) -> FDPCertificate:
+        """Construct an immutable certificate from prepared internal state."""
+        certificate = object.__new__(cls)
+        object.__setattr__(
+            certificate, "_p_values", _certificates.immutable_array(p_values)
+        )
+        object.__setattr__(
+            certificate, "_support", _certificates.immutable_array(support)
+        )
+        object.__setattr__(
+            certificate, "_counts", _certificates.immutable_array(counts)
+        )
+        object.__setattr__(
+            certificate,
+            "_prefix_minima",
+            None
+            if prefix_minima is None
+            else _certificates.immutable_array(prefix_minima),
+        )
+        object.__setattr__(certificate, "_envelope", envelope)
+        return certificate
+
     @classmethod
     def from_p_values(
         cls,
@@ -170,33 +231,22 @@ class FDPCertificate:
         counts = np.cumsum(counts)
         minima = None
         if boost:
-            minima = _certificates.immutable_array(
-                np.minimum.accumulate(
-                    np.minimum(
-                        values.size, values.size * envelope.evaluate(support) - counts
-                    )
+            minima = np.minimum.accumulate(
+                np.minimum(
+                    values.size, values.size * envelope.evaluate(support) - counts
                 )
             )
-        certificate = object.__new__(cls)
-        object.__setattr__(
-            certificate, "_p_values", _certificates.immutable_array(values)
-        )
-        object.__setattr__(
-            certificate, "_support", _certificates.immutable_array(support)
-        )
-        object.__setattr__(
-            certificate, "_counts", _certificates.immutable_array(counts)
-        )
-        object.__setattr__(certificate, "_prefix_minima", minima)
-        object.__setattr__(certificate, "_envelope", envelope)
-        return certificate
+        return cls._from_state(values, support, counts, minima, envelope)
 
     def _query(self, thresholds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Return counts and bounds using prepared inclusive support ranks."""
         positions = np.searchsorted(self._support, thresholds, side="right") - 1
-        counts = np.where(positions >= 0, self._counts[positions], 0)
+        safe_positions = np.maximum(positions, 0)
+        counts = np.where(positions >= 0, self._counts[safe_positions], 0)
         if self._prefix_minima is not None:
-            numerator = self._prefix_minima[positions] + counts
+            numerator = np.where(
+                positions >= 0, self._prefix_minima[safe_positions] + counts, 0.0
+            )
         else:
             numerator = self.n_test * self._envelope.evaluate(thresholds)
         bounds = np.divide(
@@ -1065,7 +1115,7 @@ def e_value_false_discovery_control(
     Returns:
         Boolean selection mask aligned with ``e_values``.
     """
-    alpha_value = _fdp_bounds.validate_probability("alpha", alpha)
+    alpha_value = validate_probability("alpha", alpha)
     e_values_arr = _e_value_core.normalize_e_values(e_values)
     selected, _ = _e_value_core.e_bh_selection(e_values_arr, alpha=alpha_value)
     return selected
@@ -1100,7 +1150,7 @@ def select_conformal_e_values(
         ValueError: If provenance, batch identity, score arrays, probabilities,
             or tied-score handling are unsupported.
     """
-    alpha_value = _fdp_bounds.validate_probability("alpha", alpha)
+    alpha_value = validate_probability("alpha", alpha)
     test_scores, calib_scores = _e_value_core.scores_from_results(results)
     return _select_conformal_e_values_from_scores(
         test_scores,
@@ -1120,7 +1170,7 @@ def _select_conformal_e_values_from_scores(
     tie_seed: int | None,
 ) -> EValueSelectionResult:
     """Select from repetition matrices whose construction scope is verified."""
-    alpha_value = _fdp_bounds.validate_probability("alpha", alpha)
+    alpha_value = validate_probability("alpha", alpha)
     alpha_bh_value = alpha_value / 10.0 if alpha_bh is None else alpha_bh
     e_values = _e_value_core.compute_conformal_e_values(
         test_scores,

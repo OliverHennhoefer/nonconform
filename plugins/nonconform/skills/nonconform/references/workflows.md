@@ -1,6 +1,6 @@
 # nonconform workflows
 
-Each block is complete: imports, synthetic data, the call, and output. Replace the synthetic arrays with the user's data. Every snippet was run against nonconform 2.0.1.
+Each block is complete: imports, synthetic data, the call, and output. Replace the synthetic arrays with the user's data. Every snippet was run against nonconform 2.1.0.
 
 Contents:
 
