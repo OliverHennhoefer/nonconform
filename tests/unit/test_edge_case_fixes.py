@@ -148,6 +148,15 @@ def test_simple_jumper_jump_one_emits_no_warning_and_martingale_validation():
         SimpleMixtureMartingale(min_epsilon=True)  # type: ignore[arg-type]
 
 
+def test_simple_mixture_keeps_accepting_integral_float_n_grid():
+    assert SimpleMixtureMartingale(n_grid=5.0).epsilons.size == 5  # type: ignore[arg-type]
+    assert SimpleMixtureMartingale(n_grid=np.int64(5)).epsilons.size == 5
+    with pytest.raises(ValueError, match="n_grid"):
+        SimpleMixtureMartingale(n_grid=5.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="n_grid"):
+        SimpleMixtureMartingale(n_grid=float("nan"))  # type: ignore[arg-type]
+
+
 class _ZeroWeightEstimator(BaseWeightEstimator):
     def __init__(self) -> None:
         self._is_fitted = False
@@ -247,6 +256,8 @@ def test_bool_and_seed_validation_guards():
 
     with pytest.raises(ValueError, match="numeric value"):
         validate_probability("alpha", True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=r"alpha must be in \(0, 1\), got 1\.5"):
+        validate_probability("alpha", 1.5)
     with pytest.raises(ValueError, match="positive finite"):
         validate_positive_finite("threshold", True)  # type: ignore[arg-type]
 

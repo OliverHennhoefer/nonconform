@@ -51,7 +51,7 @@ def validate_probability(name: str, value: float) -> float:
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{name} must be a numeric value in (0, 1).") from exc
     if not np.isfinite(scalar) or not (0.0 < scalar < 1.0):
-        raise ValueError(f"{name} must be in (0, 1).")
+        raise ValueError(f"{name} must be in (0, 1), got {value!r}.")
     return scalar
 
 

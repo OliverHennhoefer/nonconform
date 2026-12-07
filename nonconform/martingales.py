@@ -344,9 +344,14 @@ class SimpleMixtureMartingale(BaseMartingale):
         alarm_config: AlarmConfig | None = None,
     ) -> None:
         if epsilons is None:
+            # Integral floats such as 5.0 were accepted before and stay valid.
             if (
                 isinstance(n_grid, bool | np.bool_)
-                or not isinstance(n_grid, int | np.integer)
+                or not isinstance(n_grid, int | np.integer | float | np.floating)
+                or (
+                    isinstance(n_grid, float | np.floating)
+                    and not float(n_grid).is_integer()
+                )
                 or n_grid < 2
             ):
                 raise ValueError(f"n_grid must be an integer >= 2, got {n_grid!r}.")
