@@ -84,20 +84,18 @@ def prepare_configuration(
 
     # Constructor values are kept as passed, as scikit-learn's get_params and
     # clone expect; the runtime components below are independent copies.
-    constructor_params = dict(
-        {
-            "detector": detector,
-            "strategy": strategy,
-            "estimation": estimation,
-            "weight_estimator": weight_estimator,
-            "aggregation": aggregation,
-            "score_polarity": score_polarity,
-            "seed": seed,
-            "verbose": verbose,
-            "verify_prepared_batch_content": verify_prepared_batch_content,
-            "alpha": alpha,
-        }
-    )
+    constructor_params = {
+        "detector": detector,
+        "strategy": strategy,
+        "estimation": estimation,
+        "weight_estimator": weight_estimator,
+        "aggregation": aggregation,
+        "score_polarity": score_polarity,
+        "seed": seed,
+        "verbose": verbose,
+        "verify_prepared_batch_content": verify_prepared_batch_content,
+        "alpha": alpha,
+    }
     normalized_detector, resolved_polarity = _adapt_with_score_polarity(
         detector, score_polarity
     )

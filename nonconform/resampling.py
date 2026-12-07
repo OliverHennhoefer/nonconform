@@ -941,7 +941,7 @@ class JackknifeBootstrap(BaseStrategy):
         return {
             "n_bootstraps": self._n_bootstraps,
             "aggregation_method": self._aggregation_method,
-            "mode": self._mode.value,
+            "mode": self.mode,
         }
 
     @property
@@ -953,6 +953,11 @@ class JackknifeBootstrap(BaseStrategy):
     def aggregation_method(self) -> BootstrapAggregationMethod:
         """Aggregation method for OOB predictions."""
         return self._aggregation_method
+
+    @property
+    def mode(self) -> Literal["plus", "single_model"]:
+        """User-facing model retention mode."""
+        return "plus" if self._mode is ConformalMode.PLUS else "single_model"
 
 
 __all__ = [

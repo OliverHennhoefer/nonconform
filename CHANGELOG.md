@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that differ from the defaults, for example `Split(n_calib=0.2)`,
   `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
   address.
+- `JackknifeBootstrap.mode` now exposes the configured retention mode
+  (`"plus"` or `"single_model"`), matching `CrossValidation.mode`.
 
 ### Changed
 
@@ -57,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default `simes_kden=2`) used to map it to `1 - delta / n_cal`, which broke
   the conditional guarantee on every calibration draw. Thanks to Chen-Yang Su
   (@chenyangsu) for the original fix in #86.
+- Weighted FDR selection (`nonconform.fdr`) now uses standard
+  `logging.getLogger("nonconform.fdr")` without attaching a `StreamHandler` or
+  disabling propagation on the `nonconform` logger.
+- `Probabilistic` now accepts non-`ndarray` calibration/weight inputs, caches
+  its evaluated KDE CDF grid across repeated calls on the same calibration set,
+  and replaces deprecated `scipy.interpolate.interp1d` with `numpy.interp`.
 
 ## [2.1.0] - 2026-11-20
 
