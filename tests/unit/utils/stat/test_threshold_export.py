@@ -220,6 +220,13 @@ def test_certified_threshold_immutability_and_validation_errors():
         cert.export_threshold(target_fpr=0.2, metadata={1: "a"})  # type: ignore[dict-item]
     with pytest.raises(ValueError, match="strictly JSON-serializable"):
         cert.export_threshold(target_fpr=0.2, metadata={"bad": float("nan")})
+    with pytest.raises(TypeError, match="at every nesting level"):
+        cert.export_threshold(
+            target_fpr=0.2,
+            metadata={"versions": {1: "first", "1": "second"}},  # type: ignore[dict-item]
+        )
+    with pytest.raises(TypeError, match="at every nesting level"):
+        cert.export_threshold(target_fpr=0.2, metadata={"runs": [{2: "x"}]})  # type: ignore[dict-item]
 
     # is_anomalous scalar validation
     for bad_score in (True, [1.0], np.nan, np.inf, "bad"):
@@ -273,6 +280,9 @@ def test_certified_threshold_immutability_and_validation_errors():
         CertifiedThreshold.from_dict({**base, "threshold_hex": "inf"})
     with pytest.raises(ValueError, match="threshold and threshold_hex disagree"):
         CertifiedThreshold.from_dict({**base, "threshold": float(exp.threshold) + 1.0})
+    one_ulp = float(np.nextafter(exp.threshold, np.inf))
+    with pytest.raises(ValueError, match="threshold and threshold_hex disagree"):
+        CertifiedThreshold.from_dict({**base, "threshold": one_ulp})
     with pytest.raises(ValueError, match="requires at least one"):
         CertifiedThreshold.from_dict({**base, "threshold": None, "threshold_hex": None})
 

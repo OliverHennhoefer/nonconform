@@ -122,6 +122,23 @@ def normalize_export_polarity(polarity: Any) -> ScorePolarity:
     )
 
 
+def _require_string_keys(value: Any) -> None:
+    """Reject nested mappings with non-string keys, which JSON would coerce."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, Mapping):
+            for key, val in item.items():
+                if not isinstance(key, str):
+                    raise TypeError(
+                        "metadata keys must be strings at every nesting level, "
+                        f"got {type(key).__name__}."
+                    )
+                stack.append(val)
+        elif isinstance(item, list | tuple):
+            stack.extend(item)
+
+
 def validate_json_metadata(metadata: Mapping[str, Any] | None) -> dict[str, Any]:
     """Copy and validate optional user metadata as strict RFC 8259 JSON."""
     if metadata is None:
@@ -132,6 +149,7 @@ def validate_json_metadata(metadata: Mapping[str, Any] | None) -> dict[str, Any]
     for key, val in metadata.items():
         if not isinstance(key, str):
             raise TypeError(f"metadata keys must be strings, got {type(key).__name__}.")
+        _require_string_keys(val)
         copied[key] = deepcopy(val)
     try:
         json.dumps(copied, allow_nan=False)
@@ -194,7 +212,9 @@ def decode_threshold_value(
         num_val = float(as_finite_scalar("threshold", threshold))
 
     if hex_val is not None and num_val is not None:
-        if not math.isclose(hex_val, num_val, rel_tol=1e-12, abs_tol=0.0):
+        # Exact float64 equality: a one-ULP difference can flip tie exclusion
+        # between consumers that read the numeric field and those that read hex.
+        if hex_val != num_val:
             raise ValueError(
                 "threshold and threshold_hex disagree; artifact may have been "
                 "modified inconsistently."
