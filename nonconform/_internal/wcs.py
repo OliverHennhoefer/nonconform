@@ -11,7 +11,6 @@ from tqdm import tqdm
 from nonconform.structures import ConformalResult
 
 from .constants import Pruning
-from .log_utils import get_logger
 from .validation import (
     as_1d_numeric,
     validate_finite,
@@ -314,7 +313,7 @@ def _rejection_sizes(
         inputs.test_scores,
         include_self_weight,
     )
-    logger = get_logger("fdr")
+    logger = logging.getLogger("nonconform.fdr")
     iterator = (
         tqdm(range(n_test), desc="Weighted FDR Control")
         if logger.isEnabledFor(logging.INFO)

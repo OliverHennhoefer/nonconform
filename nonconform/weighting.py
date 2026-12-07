@@ -631,7 +631,7 @@ class BootstrapBaggedWeightEstimator(BaseWeightEstimator):
 
 def logistic_weight_estimator(
     regularization: str | float = "auto",
-    clip_quantile: float = 0.05,
+    clip_quantile: float | None = 0.05,
     class_weight: str | dict = "balanced",
     max_iter: int = 1000,
 ) -> SklearnWeightEstimator:
@@ -644,7 +644,8 @@ def logistic_weight_estimator(
     Args:
         regularization: Regularization parameter. If 'auto', uses C=1.0.
             If float, uses as C parameter.
-        clip_quantile: Quantile for weight clipping. Defaults to 0.05.
+        clip_quantile: Quantile for weight clipping. Use None to disable
+            clipping. Defaults to 0.05.
         class_weight: Class weights for LogisticRegression. Defaults to 'balanced'.
         max_iter: Maximum iterations for solver convergence. Defaults to 1000.
 
@@ -688,7 +689,7 @@ def forest_weight_estimator(
     n_estimators: int = 100,
     max_depth: int | None = 5,
     min_samples_leaf: int = 10,
-    clip_quantile: float = 0.05,
+    clip_quantile: float | None = 0.05,
 ) -> SklearnWeightEstimator:
     """Create weight estimator using Random Forest.
 

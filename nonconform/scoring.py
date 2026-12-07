@@ -502,27 +502,29 @@ class Probabilistic(BaseEstimation):
         weights to shape the KDE. Test weights are accepted for API parity but
         do not set a positive lower bound on p-values.
         """
+        from ._internal.provenance import batch_signature
+
+        calib_arr = np.asarray(calibration_set, dtype=float)
         if weights is None:
             w_calib = None
-            current_hash = hash(calibration_set.tobytes())
+            current_hash: Any = batch_signature(calib_arr)
         else:
-            w_calib, _w_test = weights
-            current_hash = hash((calibration_set.tobytes(), w_calib.tobytes()))
+            w_calib_raw, _w_test = weights
+            w_calib = np.asarray(w_calib_raw, dtype=float)
+            current_hash = (batch_signature(calib_arr), batch_signature(w_calib))
 
         if self._kde_model is None or self._calibration_hash != current_hash:
-            self._fit_kde(calibration_set, w_calib)
+            self._fit_kde(calib_arr, w_calib)
             self._calibration_hash = current_hash
 
         sum_calib_weight = (
-            float(np.sum(w_calib))
-            if w_calib is not None
-            else float(len(calibration_set))
+            float(np.sum(w_calib)) if w_calib is not None else float(len(calib_arr))
         )
 
         return self._compute_p_values_from_kde(scores, sum_calib_weight)
 
     def _fit_kde(self, calibration_set: np.ndarray, weights: np.ndarray | None) -> None:
-        """Fit KDE with automatic hyperparameter tuning."""
+        """Fit KDE with automatic hyperparameter tuning and cache its CDF grid."""
         # Lazy import to avoid optional dependency fragility.
         try:
             from KDEpy import FFTKDE
@@ -532,6 +534,8 @@ class Probabilistic(BaseEstimation):
                 'Install with: pip install "nonconform[probabilistic]" '
                 'or pip install "nonconform[all]".'
             ) from exc
+
+        from scipy import integrate
 
         from ._internal.tuning import sort_with_weights, tune_kde_hyperparameters
 
@@ -555,26 +559,7 @@ class Probabilistic(BaseEstimation):
         else:
             kde.fit(calibration_set)
 
-        self._kde_model = kde
-
-    def _compute_p_values_from_kde(
-        self,
-        scores: np.ndarray,
-        sum_calib_weight: float,
-    ) -> np.ndarray:
-        """Compute P(X >= score) from fitted KDE via numerical integration.
-
-        Note: In weighted mode, only calibration weights shape the KDE. The
-        returned p-values are the clipped survival probabilities.
-        """
-        from scipy import integrate
-        from scipy.interpolate import (
-            interp1d,
-        )  # TODO: migrate to make_interp_spline (interp1d deprecated in SciPy 1.14)
-
-        scores = scores.ravel()
-        eval_grid, pdf_values = self._kde_model.evaluate(2**14)
-
+        eval_grid, pdf_values = kde.evaluate(2**14)
         cdf_values = integrate.cumulative_trapezoid(pdf_values, eval_grid, initial=0)
         normalizer = float(cdf_values[-1])
         if not np.isfinite(normalizer) or normalizer <= 0.0:
@@ -583,22 +568,33 @@ class Probabilistic(BaseEstimation):
             )
         cdf_values = cdf_values / normalizer
         cdf_values = np.maximum.accumulate(cdf_values)
-        cdf_values = np.clip(cdf_values, 0, 1)  # Safety clipping
+        cdf_values = np.clip(cdf_values, 0.0, 1.0)
 
-        cdf_func = interp1d(
-            eval_grid,
-            cdf_values,
-            kind="linear",
-            bounds_error=False,
-            fill_value=(0, 1),
-        )
-        survival = 1.0 - cdf_func(scores)  # P(X >= score)
-
+        self._kde_model = kde
         self._kde_eval_grid = eval_grid.copy()
         self._kde_cdf_values = cdf_values.copy()
-        self._kde_total_weight = float(sum_calib_weight)
 
-        return np.clip(survival, 0, 1)
+    def _compute_p_values_from_kde(
+        self,
+        scores: np.ndarray,
+        sum_calib_weight: float,
+    ) -> np.ndarray:
+        """Compute P(X >= score) from fitted KDE via linear CDF interpolation.
+
+        Note: In weighted mode, only calibration weights shape the KDE. The
+        returned p-values are the clipped survival probabilities.
+        """
+        scores_arr = np.asarray(scores, dtype=float).ravel()
+        cdf_at_scores = np.interp(
+            scores_arr,
+            self._kde_eval_grid,
+            self._kde_cdf_values,
+            left=0.0,
+            right=1.0,
+        )
+        survival = 1.0 - cdf_at_scores  # P(X >= score)
+        self._kde_total_weight = float(sum_calib_weight)
+        return np.clip(survival, 0.0, 1.0)
 
     def get_metadata(self) -> dict[str, Any]:
         """Return KDE metadata after p-value computation."""
