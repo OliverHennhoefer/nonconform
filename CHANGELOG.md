@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feasibility planning and labeled validation bottleneck attribution across
   scoring, calibration, and selection regimes (following Hennhöfer and
   Preisach, arXiv:2603.23205v2).
+- Example notebooks for the new features: `precomputed_scores.ipynb`
+  (`ScoreCalibrator`), `threshold_export.ipynb` (`CertifiedThreshold`) and
+  `discovery_diagnostics.ipynb` (`nonconform.diagnostics`), each covered by a
+  smoke test and linked from the examples page.
 
 ### Changed
 
