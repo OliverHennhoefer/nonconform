@@ -106,8 +106,10 @@ def _validate_seed(seed: int | None) -> int | None:
 
 def _validate_polarity(polarity: ScorePolarityChoice) -> ScorePolarity:
     """Resolve an explicit score polarity, rejecting implicit ``'auto'``."""
-    if polarity is None or (
-        isinstance(polarity, str) and polarity.strip().lower() == "auto"
+    if (
+        polarity is None
+        or polarity is ScorePolarity.AUTO
+        or (isinstance(polarity, str) and polarity.strip().lower() == "auto")
     ):
         raise ValueError(
             "ScoreCalibrator requires an explicit score_polarity: "
@@ -229,7 +231,7 @@ class ScoreCalibrator:
         """Return a concise summary without dumping calibration arrays."""
         parts = [
             f"estimation={type(self._estimation).__name__}()",
-            f"score_polarity={self._score_polarity.value!r}",
+            f"score_polarity={self._score_polarity.name.lower()!r}",
             f"alpha={self._alpha:g}",
         ]
         if self._calibration_scores is not None:

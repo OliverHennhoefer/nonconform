@@ -36,6 +36,7 @@ def test_score_calibrator_construction_properties_and_repr():
     assert cal.calibration_groups is None
     assert cal.last_result is None
     assert "calibrated=False" in repr(cal)
+    assert "score_polarity='higher_is_anomalous'" in repr(cal)
 
     with pytest.raises(NotFittedError):
         _ = cal.n_calibration
@@ -59,6 +60,8 @@ def test_score_calibrator_validation_errors():
         ScoreCalibrator(estimation="bad")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="explicit score_polarity"):
         ScoreCalibrator(score_polarity="auto")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="explicit score_polarity"):
+        ScoreCalibrator(score_polarity=ScorePolarity.AUTO)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="explicit score_polarity"):
         ScoreCalibrator(score_polarity=None)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="seed must be an int or None"):
