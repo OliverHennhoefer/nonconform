@@ -356,15 +356,26 @@ def test_select_returns_empty_mask_for_empty_batch(fdr_records, method):
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    ("kwargs", "expected_snippet"),
     [
-        {"estimation": Empirical(tie_break="randomized")},
-        {"estimation": ConditionalEmpirical(method="dkwm")},
-        {"weight_estimator": logistic_weight_estimator()},
+        (
+            {"estimation": Empirical(tie_break="randomized")},
+            "too few calibration scores",
+        ),
+        (
+            {"estimation": ConditionalEmpirical(method="dkwm")},
+            "ConditionalEmpirical(method='dkwm') raises the minimum attainable p-value",
+        ),
+        (
+            {"weight_estimator": logistic_weight_estimator()},
+            "Calibration effective sample size n_eff",
+        ),
     ],
     ids=["randomized", "conditional", "weighted"],
 )
-def test_floor_warning_is_limited_to_classical_empirical_p_values(fdr_records, kwargs):
+def test_floor_warning_is_tailored_per_estimation_mode(
+    fdr_records, kwargs, expected_snippet
+):
     x_reference, _ = _data(seed=16, n_reference=400)
     x_clean = np.random.default_rng(17).normal(size=(500, 3))
     detector = _detector(strategy=Split(n_calib=49), **kwargs).fit(x_reference)
@@ -373,8 +384,82 @@ def test_floor_warning_is_limited_to_classical_empirical_p_values(fdr_records, k
 
     messages = [record.getMessage() for record in fdr_records]
     assert not any("cannot fall below" in message for message in messages)
-    if "weight_estimator" in kwargs:
-        assert messages == []
-    else:
-        assert len(messages) == 1
-        assert "too few calibration scores" in messages[0]
+    assert len(messages) == 1
+    assert expected_snippet in messages[0]
+
+
+def test_conditional_empty_warning_covers_partial_and_feasible_floors(fdr_records):
+    x_reference, _ = _data(seed=21, n_reference=1000)
+    x_clean = np.random.default_rng(22).normal(size=(20, 3))
+
+    # Partial floor block: k_min in (1, m] for Simes with n_calib=100, m=20, alpha=0.2
+    det_partial = _detector(
+        strategy=Split(n_calib=100),
+        estimation=ConditionalEmpirical(method="simes", delta=0.1),
+    ).fit(x_reference)
+    det_partial.select(x_clean, alpha=0.2)
+    assert len(fdr_records) == 1
+    assert "Any discovery requires at least" in fdr_records[0].getMessage()
+
+    fdr_records.clear()
+    # Feasible single-discovery floor: falls through to warn_no_discoveries with
+    # calibration_ruled_out=True.
+    det_ok = _detector(
+        strategy=Split(n_calib=600),
+        estimation=ConditionalEmpirical(method="simes", delta=0.1),
+    ).fit(x_reference)
+    x_tiny = np.zeros((2, 3))
+    det_ok.select(x_tiny, alpha=0.2)
+    assert len(fdr_records) == 1
+    assert "Calibration size is not the limit" in fdr_records[0].getMessage()
+
+
+def test_weighted_empty_warning_omits_deterministic_hint_for_homogeneous(fdr_records):
+    from nonconform.enums import Pruning
+
+    x_reference, _ = _data(seed=24, n_reference=400)
+    x_clean = np.random.default_rng(25).normal(size=(50, 3))
+    detector = _detector(
+        strategy=Split(n_calib=49),
+        weight_estimator=logistic_weight_estimator(),
+    ).fit(x_reference)
+
+    detector.select(x_clean, alpha=0.05, pruning=Pruning.HOMOGENEOUS)
+    assert len(fdr_records) == 1
+    msg = fdr_records[0].getMessage()
+    assert "n_eff" in msg
+    assert "Pruning.HOMOGENEOUS" not in msg
+
+
+def test_derandomized_empty_selection_warnings(fdr_records):
+    from nonconform.resampling import DerandomizedSplits
+
+    x_reference, _ = _data(seed=26, n_reference=400)
+    x_clean = np.zeros((40, 3))
+
+    # Hard impossible: e_max = 10 < m / alpha = 40 / 0.05 = 800, k_min > m
+    det_impossible = _detector(
+        strategy=DerandomizedSplits(n_repetitions=3, n_calib=9),
+    ).fit(x_reference)
+    det_impossible.select(x_clean, alpha=0.05)
+    assert len(fdr_records) == 1
+    assert "No e-BH selection is possible" in fdr_records[0].getMessage()
+
+    fdr_records.clear()
+    # Partial floor block: e_max=40, m=40, alpha=0.1 -> cutoff 400, k_min=10 <= 40
+    det_partial = _detector(
+        strategy=DerandomizedSplits(n_repetitions=3, n_calib=39),
+    ).fit(x_reference)
+    det_partial.select(x_clean, alpha=0.1)
+    assert len(fdr_records) == 1
+    assert "At least" in fdr_records[0].getMessage()
+
+    fdr_records.clear()
+    # Feasible single discovery: e_max = 201 >= m/alpha = 5 / 0.1 = 50
+    det_feasible = _detector(
+        strategy=DerandomizedSplits(n_repetitions=3, n_calib=200),
+    ).fit(x_reference)
+    x_small = np.zeros((5, 3))
+    det_feasible.select(x_small, alpha=0.1)
+    assert len(fdr_records) == 1
+    assert "permits a single discovery" in fdr_records[0].getMessage()

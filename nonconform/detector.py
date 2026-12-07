@@ -19,7 +19,7 @@ import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self, overload
 
 import numpy as np
 import pandas as pd
@@ -64,8 +64,11 @@ from ._internal.p_value_selection import (
     has_classical_floor,
     normalize_method,
     validate_storey_scope,
+    warn_derandomized_no_discoveries,
+    warn_if_conditional_floor_blocks_discovery,
     warn_if_floor_blocks_discovery,
     warn_no_discoveries,
+    warn_weighted_no_discoveries,
 )
 from ._internal.provenance import (
     BatchSignature,
@@ -77,6 +80,7 @@ from ._internal.provenance import (
 )
 
 if TYPE_CHECKING:
+    from nonconform.diagnostics import BottleneckDiagnostics, SetupDiagnostics
     from nonconform.fdr import EValueSelectionResult, FDPCertificate, FPRCertificate
     from nonconform.resampling import BaseStrategy
     from nonconform.scoring import BaseEstimation
@@ -1020,6 +1024,30 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
             print("Number selected:", int(selected.sum()))
             ```
         """
+        return self._select_batch(
+            x,
+            alpha=alpha,
+            method=method,
+            groups=groups,
+            pruning=pruning,
+            seed=seed,
+            refit_weights=refit_weights,
+            _warn_empty=True,
+        )
+
+    def _select_batch(
+        self,
+        x: pd.DataFrame | pd.Series | np.ndarray,
+        *,
+        alpha: float = 0.05,
+        method: Literal["bh", "storey"] = "bh",
+        groups: Any = None,
+        pruning: Pruning = Pruning.DETERMINISTIC,
+        seed: int | None = None,
+        refit_weights: bool = True,
+        _warn_empty: bool = True,
+    ) -> np.ndarray | pd.Series:
+        """Run select() with optional suppression of empty-discovery warnings."""
         self._last_selection_result = None
         if self.strategy._uses_e_values:
             self._last_result = None
@@ -1044,6 +1072,13 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
             )
             self._last_selection_result = selection
             mask = selection.selected.copy()
+            if _warn_empty and mask.size and not mask.any():
+                warn_derandomized_no_discoveries(
+                    int(mask.size),
+                    n_calibration=selection.n_calibration,
+                    alpha=alpha,
+                    alpha_bh=selection.alpha_bh,
+                )
             if index is not None:
                 return pd.Series(mask, index=index, name="selected")
             return mask
@@ -1065,6 +1100,19 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                 pruning=pruning,
                 seed=_derive_wcs_pruning_seed(selection_seed),
             )
+            if (
+                _warn_empty
+                and mask.size
+                and not mask.any()
+                and result.calib_weights is not None
+                and result.test_weights is not None
+            ):
+                warn_weighted_no_discoveries(
+                    result.calib_weights,
+                    result.test_weights,
+                    alpha=alpha,
+                    pruning_name=pruning.name,
+                )
         else:
             p_values = np.asarray(result.p_values, dtype=float)
             calibration = self._require_calibration()
@@ -1073,9 +1121,13 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                 adjusted_p_values(p_values, method=method, n_calibration=n_calibration)
                 <= alpha
             )
-            if p_values.size and not mask.any():
+            if _warn_empty and p_values.size and not mask.any():
                 floor_blocked = False
                 classical = has_classical_floor(result._provenance)
+                conditional_classical = (
+                    isinstance(self.estimation, ConditionalEmpirical)
+                    and self.estimation._tie_break is TieBreakMode.CLASSICAL
+                )
                 if classical:
                     floor_n = n_calibration
                     if calibration.groups is not None:
@@ -1092,6 +1144,23 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                         n_calibration=floor_n,
                         grouped=calibration.groups is not None,
                     )
+                elif conditional_classical:
+                    assert isinstance(self.estimation, ConditionalEmpirical)
+                    from ._internal.diagnostics import conditional_p_grid
+
+                    cond_p_min = float(
+                        conditional_p_grid(
+                            n_calibration, self.estimation, single_floor=True
+                        )[0]
+                    )
+                    floor_blocked = warn_if_conditional_floor_blocks_discovery(
+                        p_values,
+                        alpha=alpha,
+                        method=method,
+                        n_calibration=n_calibration,
+                        p_min=cond_p_min,
+                        conditional_method=self.estimation._method,
+                    )
                 if not floor_blocked:
                     warn_no_discoveries(
                         p_values,
@@ -1102,12 +1171,141 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                         # floor check above covers only the largest group.
                         suggest_fpr_bounds=isinstance(self.strategy, Split)
                         and calibration.groups is None,
-                        calibration_ruled_out=classical and calibration.groups is None,
+                        calibration_ruled_out=(classical or conditional_classical)
+                        and calibration.groups is None,
                     )
 
         if index is not None:
             return pd.Series(mask, index=index, name="selected")
         return mask
+
+    @overload
+    def diagnose(
+        self,
+        x: pd.DataFrame | pd.Series | np.ndarray | None = None,
+        y: None = None,
+        *,
+        n_test: int | None = None,
+        alpha: float | None = None,
+        n_anomalies: int | None = None,
+        prevalence: float | None = None,
+        method: Literal["bh", "storey"] = "bh",
+        groups: Any = None,
+        pruning: Pruning = Pruning.DETERMINISTIC,
+        seed: int | None = None,
+        refit_weights: bool = True,
+        target_power: float = 0.5,
+        fpr_confidence: float = 0.95,
+    ) -> SetupDiagnostics: ...
+
+    @overload
+    def diagnose(
+        self,
+        x: pd.DataFrame | pd.Series | np.ndarray,
+        y: np.ndarray | list[int] | list[bool] | pd.Series,
+        *,
+        n_test: int | None = None,
+        alpha: float | None = None,
+        n_anomalies: int | None = None,
+        prevalence: float | None = None,
+        method: Literal["bh", "storey"] = "bh",
+        groups: Any = None,
+        pruning: Pruning = Pruning.DETERMINISTIC,
+        seed: int | None = None,
+        refit_weights: bool = True,
+        target_power: float = 0.5,
+        fpr_confidence: float = 0.95,
+    ) -> BottleneckDiagnostics: ...
+
+    def diagnose(
+        self,
+        x: pd.DataFrame | pd.Series | np.ndarray | None = None,
+        y: np.ndarray | list[int] | list[bool] | pd.Series | None = None,
+        *,
+        n_test: int | None = None,
+        alpha: float | None = None,
+        n_anomalies: int | None = None,
+        prevalence: float | None = None,
+        method: Literal["bh", "storey"] = "bh",
+        groups: Any = None,
+        pruning: Pruning = Pruning.DETERMINISTIC,
+        seed: int | None = None,
+        refit_weights: bool = True,
+        target_power: float = 0.5,
+        fpr_confidence: float = 0.95,
+    ) -> SetupDiagnostics | BottleneckDiagnostics:
+        """Diagnose discovery feasibility or attribute validation power bottlenecks.
+
+        Delegates to :func:`nonconform.diagnostics.diagnose_setup` when ``y``
+        is omitted (label-free setup feasibility) and to
+        :func:`nonconform.diagnostics.diagnose_bottleneck` when labeled
+        validation data ``(x, y)`` are supplied. Leaves ``last_result``,
+        ``last_selection_result``, and prepared weights unchanged.
+
+        Args:
+            x: Optional test or validation feature batch. Required when ``y``
+                is supplied.
+            y: Optional binary validation labels (``1``/``True`` = anomaly,
+                ``0``/``False`` = inlier). When provided, returns
+                :class:`~nonconform.diagnostics.BottleneckDiagnostics`;
+                otherwise returns :class:`~nonconform.diagnostics.SetupDiagnostics`.
+            n_test: Batch size for label-free planning when ``x`` is omitted.
+            alpha: Nominal FDR level in ``(0, 1)``. Defaults to ``self.alpha``.
+            n_anomalies: Assumed anomaly count for label-free planning.
+            prevalence: Assumed anomaly prevalence in ``(0, 1]`` for label-free
+                planning.
+            method: Selection method ``"bh"`` or ``"storey"``. Defaults to ``"bh"``.
+            groups: Optional test or validation group labels for grouped detectors.
+            pruning: WCS pruning mode in weighted mode. Defaults to
+                ``Pruning.DETERMINISTIC``.
+            seed: Optional random seed for labeled diagnostic comparisons.
+            refit_weights: Whether to fit weights on ``x`` in weighted mode.
+            target_power: Reference power target in ``(0, 1]`` for bottleneck
+                attribution when ``y`` is supplied. Defaults to ``0.5``.
+            fpr_confidence: Confidence level for ``fpr_floor`` and optional
+                ``FPRCertificate`` comparison. Defaults to ``0.95``.
+
+        Returns:
+            :class:`~nonconform.diagnostics.SetupDiagnostics` when ``y`` is
+            ``None``, or :class:`~nonconform.diagnostics.BottleneckDiagnostics`
+            when ``y`` is provided.
+        """
+        from nonconform.diagnostics import diagnose_bottleneck, diagnose_setup
+
+        effective_alpha = self.alpha if alpha is None else alpha
+        if y is not None:
+            if x is None:
+                raise ValueError("x is required when y is provided to diagnose().")
+            if n_anomalies is not None or prevalence is not None:
+                raise ValueError(
+                    "Do not pass n_anomalies or prevalence when y is provided; "
+                    "the anomaly count is read from y."
+                )
+            return diagnose_bottleneck(
+                self,
+                x,
+                y,
+                alpha=effective_alpha,
+                method=method,
+                groups=groups,
+                pruning=pruning,
+                seed=seed,
+                refit_weights=refit_weights,
+                target_power=target_power,
+                fpr_confidence=fpr_confidence,
+            )
+        return diagnose_setup(
+            self,
+            n_test=n_test,
+            alpha=effective_alpha,
+            n_anomalies=n_anomalies,
+            prevalence=prevalence,
+            method=method,
+            x_test=x,
+            groups=groups,
+            confidence=fpr_confidence,
+            refit_weights=refit_weights,
+        )
 
     def prepare_weights_for(self, x: pd.DataFrame | np.ndarray) -> Self:
         """Prepare weighted conformal state for a specific test batch.

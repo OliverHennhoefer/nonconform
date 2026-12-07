@@ -97,6 +97,7 @@ def run(
     kde_support: tuple[np.ndarray, np.ndarray, float] | None = None,
     include_self_weight: bool = True,
     rng: np.random.Generator | None = None,
+    show_progress: bool = True,
 ) -> np.ndarray:
     """Run Weighted Conformalized Selection from explicit arrays."""
     _validate_alpha(alpha)
@@ -118,6 +119,7 @@ def run(
         sum_calib_weight=sum_calib_weight,
         calib_mass_strictly_above=calib_mass,
         include_self_weight=include_self_weight,
+        show_progress=show_progress,
     )
     first_selection = np.flatnonzero(
         inputs.p_values <= alpha * rejection_sizes / inputs.test_scores.size
@@ -307,6 +309,7 @@ def _rejection_sizes(
     sum_calib_weight: float,
     calib_mass_strictly_above: np.ndarray,
     include_self_weight: bool,
+    show_progress: bool = True,
 ) -> np.ndarray:
     """Compute every leave-one-out WCS rejection-set size."""
     n_test = inputs.test_scores.size
@@ -320,7 +323,7 @@ def _rejection_sizes(
     logger = get_logger("fdr")
     iterator = (
         tqdm(range(n_test), desc="Weighted FDR Control")
-        if logger.isEnabledFor(logging.INFO)
+        if show_progress and logger.isEnabledFor(logging.INFO)
         else range(n_test)
     )
     for index in iterator:

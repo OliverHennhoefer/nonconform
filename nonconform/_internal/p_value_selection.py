@@ -248,6 +248,132 @@ def warn_no_discoveries(
     )
 
 
+def warn_if_conditional_floor_blocks_discovery(
+    p_values: np.ndarray,
+    *,
+    alpha: float,
+    method: SelectionMethod,
+    n_calibration: int,
+    p_min: float,
+    conditional_method: str,
+) -> bool:
+    """Warn when a ConditionalEmpirical floor rules out a single discovery."""
+    n_test = p_values.size
+    proportion = null_proportion(p_values, method=method, n_calibration=n_calibration)
+    scaled_floor = n_test * proportion * p_min
+    if scaled_floor <= alpha * (1.0 + 1e-12):
+        return False
+    threshold = alpha / (n_test * proportion)
+    k_min = math.ceil(scaled_floor / alpha * (1.0 - 1e-12))
+    if k_min > n_test:
+        consequence = (
+            "No selection is possible for this batch, even if every test point "
+            "attains the adjusted minimum."
+        )
+    else:
+        consequence = (
+            f"Any discovery requires at least {k_min} test points that jointly "
+            "attain that minimum."
+        )
+    _logger.warning(
+        "select() made no discoveries. With %d calibration scores, "
+        "ConditionalEmpirical(method=%r) raises the minimum attainable p-value "
+        "to %.3g, above the single-discovery threshold %.3g (m = %d tests). %s "
+        "Increase n_calib, use smaller batches, or inspect detector.diagnose().",
+        n_calibration,
+        conditional_method,
+        p_min,
+        threshold,
+        n_test,
+        consequence,
+    )
+    return True
+
+
+def warn_weighted_no_discoveries(
+    calib_weights: np.ndarray,
+    test_weights: np.ndarray,
+    *,
+    alpha: float,
+    pruning_name: str,
+) -> None:
+    """Log weight-concentration and self-atom diagnostics for empty WCS."""
+    from .diagnostics import weighted_weight_diagnostics
+
+    n_test = int(np.asarray(test_weights).size)
+    if n_test == 0:
+        return
+    n_eff, summary, _, _ = weighted_weight_diagnostics(
+        calib_weights, test_weights, alpha=alpha
+    )
+    n_calib = int(np.asarray(calib_weights).size)
+    pruning_hint = (
+        " Consider Pruning.HOMOGENEOUS if deterministic pruning is too strict."
+        if pruning_name == "DETERMINISTIC"
+        else ""
+    )
+    _logger.warning(
+        "select() made no discoveries in weighted mode (m = %d, alpha = %.3g). "
+        "Calibration effective sample size n_eff = %.1f of %d (%.0f%%); "
+        "%.0f%% of test points have weighted self-atom p_min_w > alpha/m "
+        "(median %.3g, max %.3g).%s Use detector.diagnose() to inspect weight "
+        "concentration and score separation.",
+        n_test,
+        alpha,
+        n_eff,
+        n_calib,
+        100.0 * summary["effective_sample_size_ratio"],
+        100.0 * summary["fraction_above_alpha_over_m"],
+        summary["median"],
+        summary["max"],
+        pruning_hint,
+    )
+
+
+def warn_derandomized_no_discoveries(
+    n_test: int,
+    *,
+    n_calibration: int,
+    alpha: float,
+    alpha_bh: float,
+) -> None:
+    """Log e-value ceiling diagnostics for empty DerandomizedSplits selection."""
+    if n_test == 0:
+        return
+    e_max = n_calibration + 1
+    single_threshold = n_test / alpha
+    if e_max < single_threshold * (1.0 - 1e-12):
+        k_min = math.ceil(n_test / (alpha * e_max) * (1.0 - 1e-12))
+        consequence = (
+            "No e-BH selection is possible at this calibration size and alpha."
+            if k_min > n_test
+            else f"At least {k_min} anomalies must jointly reach e_max = {e_max}."
+        )
+        _logger.warning(
+            "select() made no discoveries with DerandomizedSplits (m = %d, "
+            "alpha = %.3g). Per-split conformal e-values are bounded above by "
+            "n_calib + 1 = %d, below the single-discovery e-BH cutoff "
+            "m/alpha = %.3g. %s Increase n_calib or inspect detector.diagnose().",
+            n_test,
+            alpha,
+            e_max,
+            single_threshold,
+            consequence,
+        )
+    else:
+        _logger.warning(
+            "select() made no discoveries with DerandomizedSplits (m = %d, "
+            "alpha = %.3g, alpha_bh = %.3g). Per-split e_max = %d permits a "
+            "single discovery, so either no anomalies stood out consistently "
+            "across splits or the inner alpha_bh threshold was not cleared. "
+            "Check score_polarity or inspect detector.diagnose().",
+            n_test,
+            alpha,
+            alpha_bh,
+            e_max,
+        )
+
+
 def validate_result_scope(
     result: ConformalResult,
     *,

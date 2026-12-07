@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that differ from the defaults, for example `Split(n_calib=0.2)`,
   `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
   address.
+- Added `nonconform.diagnostics` (`power_ceiling`, `min_calibration_size`,
+  `diagnose_setup`, `diagnose_bottleneck`, `SetupDiagnostics`,
+  `BottleneckDiagnostics`, `AlternativeOutcome`) and the
+  `ConformalDetector.diagnose(...)` convenience method for label-free setup
+  feasibility planning and labeled validation bottleneck attribution across
+  scoring, calibration, and selection regimes (following Hennhöfer and
+  Preisach, arXiv:2603.23205v2).
 
 ### Changed
 
@@ -35,13 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IsolationForest(n_jobs=2)` keeps two workers, for example inside
   `GridSearchCV`. PyOD detectors default to `n_jobs=1`, which still counts as
   unset.
-- An empty `select()` now always logs a warning on `nonconform.fdr` in standard
-  mode. When the p-value floor is not the cause, it reports the smallest
-  p-value and the threshold a single discovery needed, says whether
-  calibration size can be ruled out, asks to check `score_polarity`, and with
-  `Split` points to `fpr_bounds()`. With groups, calibration size stays a
-  possible cause and `fpr_bounds()` is not suggested. Weighted selections are
-  unchanged.
+- Empty `select()` warnings on `nonconform.fdr` now cover all batch discovery
+  modes: classical `Empirical` (including grouped calibration),
+  `ConditionalEmpirical` with `tie_break="classical"` (checking the adjusted
+  floor `h(1 / (n + 1))`), weighted mode (reporting calibration `n_eff` and
+  weighted self-atom concentration), and `DerandomizedSplits` (checking the
+  per-split e-value cap `n_calib + 1` against `m / alpha`). Selection results
+  are unchanged.
 
 ### Fixed
 
