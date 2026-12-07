@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ConditionalEmpirical` with `method="simes"`, `"asymptotic"`, or `"mc"`
+  no longer rounds p-values already on the classical grid up an extra step.
+  The earlier rounding could suppress valid discoveries. A raw `p = 1`
+  now remains `1`, including the Simes `k = 1` case where the earlier
+  mapping below `1` violated the calibration-conditional guarantee.
+  `"dkwm"` and the default `Split()` calibration fraction are unchanged.
+  Thanks to Chen-Yang Su for the original fix in [#86] and to the follow-up
+  in [#87].
+
 ## [2.1.0] - 2026-11-20
 
 ### Added
@@ -264,3 +275,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [1.1.0]: https://github.com/OliverHennhoefer/nonconform/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/OliverHennhoefer/nonconform/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/OliverHennhoefer/nonconform/compare/v1.0.0...v1.0.1
+
+[#86]: https://github.com/OliverHennhoefer/nonconform/pull/86
+[#87]: https://github.com/OliverHennhoefer/nonconform/pull/87
