@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that differ from the defaults, for example `Split(n_calib=0.2)`,
   `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
   address.
+- Added `ScoreCalibrator` (in `nonconform.calibration` and exported at the
+  package root `nonconform.ScoreCalibrator`) for first-class conformal
+  calibration, p-values, BH/Storey-BH/WCS selection, Mondrian groups, and
+  FPR/FDP certification directly on precomputed 1D anomaly scores without
+  wrapping an `AnomalyDetector`.
 
 ### Changed
 

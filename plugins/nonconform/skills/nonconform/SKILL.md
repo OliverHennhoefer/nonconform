@@ -79,7 +79,7 @@ print(f"flagged {flagged.sum()} of {len(x_new)}:", np.flatnonzero(flagged))
 For everything else, `references/workflows.md` has a complete, tested snippet per task. Read the section you need:
 
 - **Certified threshold (FPR)** from a detector, or from precomputed scores, including targets below the certificate's floor
-- **Precomputed scores** (an LLM judge, embedding distances, any model's output): p-values and BH without wrapping a detector
+- **Precomputed scores** (an LLM judge, embedding distances, any model's output): `ScoreCalibrator` for p-values, BH/Storey/WCS, groups, and certificates without wrapping a detector
 - **Stream monitoring** with `ExchangeabilityMonitor`
 - **Pre-fitted detector** with a separate calibration set (`calibrate()`)
 - **Covariate shift** (weighted p-values), **groups** such as sites or sensors (Mondrian), **e-values** (`DerandomizedSplits`) and **FDP bounds**
