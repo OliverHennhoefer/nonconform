@@ -41,7 +41,7 @@ Examples:
     (10,)
 """
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 __author__ = "Oliver Hennhoefer"
 __email__ = "oliver.hennhoefer@mail.de"
 
