@@ -1136,6 +1136,7 @@ class ConformalDetector(BaseConformalDetector, BaseEstimator):
                 "prepare_weights_for() requires weighted mode with a weight_estimator."
             )
 
+        self._prepared_weights = None
         x_batch = self._check_batch(x)
         self._fit_weights_for_batch(x_batch)
         return self

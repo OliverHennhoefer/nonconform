@@ -541,10 +541,6 @@ class SimpleJumperMartingale(BaseMartingale):
         self.jump = float(jump)
         if not np.isfinite(self.jump) or not (0.0 < self.jump <= 1.0):
             raise ValueError(f"jump must be in (0, 1], got {self.jump}.")
-        self._log_stay = (
-            float("-inf") if self.jump == 1.0 else float(np.log1p(-self.jump))
-        )
-        self._log_jump = float(np.log(self.jump / 3.0))
         self._epsilons = np.array([-1.0, 0.0, 1.0], dtype=float)
         super().__init__(alarm_config=alarm_config)
 
@@ -555,9 +551,11 @@ class SimpleJumperMartingale(BaseMartingale):
     def _compute_log_increment(self, p_value: float) -> float:
         """Return log increment by one Simple Jumper update."""
         log_capital_prev = _logsumexp(self._log_components)
+        log_stay = float("-inf") if self.jump == 1.0 else float(np.log1p(-self.jump))
+        log_jump = float(np.log(self.jump / 3.0))
         log_components_after_jump = np.logaddexp(
-            self._log_stay + self._log_components,
-            self._log_jump + log_capital_prev,
+            log_stay + self._log_components,
+            log_jump + log_capital_prev,
         )
 
         betting_terms = 1.0 + self._epsilons * (p_value - 0.5)

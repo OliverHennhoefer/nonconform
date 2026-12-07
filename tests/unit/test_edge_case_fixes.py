@@ -181,6 +181,10 @@ def test_weight_estimators_reject_empty_test_and_handle_zero_weights():
     with pytest.raises(ValueError, match="Test samples are empty"):
         bagged.fit(calib, empty)
 
+    zero_est = _ZeroWeightEstimator()
+    zero_est.fit(calib, rng.normal(size=(10, 2)))
+    assert zero_est.get_weights()[0].shape == (20,)
+
     zero_bagged = BootstrapBaggedWeightEstimator(
         _ZeroWeightEstimator(), n_bootstraps=2, clip_quantile=None
     )
@@ -205,11 +209,12 @@ def test_metrics_accept_lists_return_python_float_and_check_shapes():
         statistical_power(np.array([1, 0]), np.array([[1], [0]]))
 
 
-def test_prepare_weights_for_checks_feature_names():
+def test_prepare_weights_for_checks_feature_names_and_clears_stale_weights():
     rng = np.random.default_rng(4)
     x = rng.normal(size=(60, 2))
     x_test = rng.normal(size=(10, 2))
     df_fit = pd.DataFrame(x, columns=["a", "b"])
+    df_good = pd.DataFrame(x_test, columns=["a", "b"])
     df_bad = pd.DataFrame(x_test, columns=["a", "c"])
     weighted = ConformalDetector(
         detector=IsolationForest(n_estimators=10, random_state=4),
@@ -217,11 +222,34 @@ def test_prepare_weights_for_checks_feature_names():
         weight_estimator=logistic_weight_estimator(),
         seed=4,
     ).fit(df_fit)
+    weighted.prepare_weights_for(df_good)
     with pytest.raises(ValueError, match="feature names"):
         weighted.prepare_weights_for(df_bad)
+    with pytest.raises(RuntimeError, match="Weights are not prepared"):
+        weighted.compute_p_values(df_good, refit_weights=False)
+
+
+def test_simple_jumper_respects_jump_attribute_mutation():
+    mutated = SimpleJumperMartingale(jump=0.01)
+    mutated.jump = 1.0
+    fresh = SimpleJumperMartingale(jump=1.0)
+    for p in (0.2, 0.2, 0.2):
+        assert mutated.update(p).log_martingale == pytest.approx(
+            fresh.update(p).log_martingale
+        )
 
 
 def test_bool_and_seed_validation_guards():
+    from nonconform._internal.validation import (
+        validate_positive_finite,
+        validate_probability,
+    )
+
+    with pytest.raises(ValueError, match="numeric value"):
+        validate_probability("alpha", True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="positive finite"):
+        validate_positive_finite("threshold", True)  # type: ignore[arg-type]
+
     with pytest.raises(TypeError, match="n_calib"):
         Split(n_calib=True).fit_calibrate(  # type: ignore[arg-type]
             np.zeros((10, 2)), IsolationForest(n_estimators=5, random_state=0)
