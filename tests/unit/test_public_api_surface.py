@@ -7,6 +7,7 @@ import nonconform
 
 CURATED_ROOT_EXPORTS = [
     "ConformalDetector",
+    "ScoreCalibrator",
     "Split",
     "DerandomizedSplits",
     "CrossValidation",
@@ -50,6 +51,9 @@ PUBLIC_MODULE_EXPORTS = {
         "parse_score_polarity",
         "resolve_implicit_score_polarity",
         "resolve_score_polarity",
+    ],
+    "nonconform.calibration": [
+        "ScoreCalibrator",
     ],
     "nonconform.detector": [
         "BaseConformalDetector",

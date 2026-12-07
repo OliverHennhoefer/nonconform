@@ -45,6 +45,7 @@ __version__ = "2.2.0"
 __author__ = "Oliver Hennhoefer"
 __email__ = "oliver.hennhoefer@mail.de"
 
+from nonconform.calibration import ScoreCalibrator
 from nonconform.detector import ConformalDetector
 
 # Calibration strategies
@@ -69,6 +70,7 @@ from nonconform.weighting import (
 
 __all__ = [  # noqa: RUF022
     "ConformalDetector",
+    "ScoreCalibrator",
     "Split",
     "DerandomizedSplits",
     "CrossValidation",

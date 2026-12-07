@@ -102,28 +102,31 @@ print(f"threshold {threshold:.3f}; escalate {escalate.sum()} of {new_scores.size
 
 With probability at least `1 - delta` over the calibration draw, the rule flags at most `target_fpr` of future normal items. The threshold rule flags a subset of what `p_values <= target_fpr` flags, so it keeps the guarantee. In a detector workflow, pass `estimation=ConditionalEmpirical(method="simes", delta=0.05)` to `ConformalDetector` and threshold `compute_p_values(x)` the same way.
 
-## 3. Precomputed scores: p-values and BH
+## 3. Precomputed scores: p-values, BH, Storey, and certificates
 
-Use this for a batch decision with FDR control when you only have scores.
+Use `ScoreCalibrator` when you already have 1D anomaly scores (from an LLM judge, embedding distances, or a PyTorch/ONNX model) and want the full workflow: polarity normalization, BH / Storey-BH selection, Mondrian groups, optional precomputed weights, `fpr_bounds()`, and `fdp_bounds()`.
 
 ```python
 import numpy as np
-from scipy.stats import false_discovery_control
 
-from nonconform.scoring import calculate_p_val
+from nonconform import ScoreCalibrator
 
 rng = np.random.default_rng(0)
 calibration_scores = rng.normal(size=5_000)  # scores of known-normal items
 test_scores = np.r_[rng.normal(size=480), rng.normal(5.0, 1.0, size=20)]
 
-p_values = calculate_p_val(test_scores, calibration_scores)  # higher score = more anomalous
-adjusted = false_discovery_control(p_values, method="bh")
-flagged = adjusted <= 0.05  # BH at FDR 5%
+calibrator = ScoreCalibrator.from_scores(
+    calibration_scores,
+    score_polarity="higher_is_anomalous",
+    seed=0,
+)
+flagged = calibrator.select(test_scores, alpha=0.05)  # BH at FDR 5%
+threshold = calibrator.fpr_bounds(confidence=0.95).threshold_for(0.05)
 
-print(f"flagged {flagged.sum()} of {test_scores.size}")
+print(f"flagged {flagged.sum()} of {test_scores.size}; 5% FPR threshold {threshold:.3f}")
 ```
 
-`calculate_p_val` returns classical conformal p-values, `(1 + #{calibration >= test}) / (n + 1)`. Ties, such as integer judge scores, make them conservative but keep them valid. With a detector instead of scores, prefer `ConformalDetector.select()`, which does all of this and records the provenance.
+Pass `score_polarity="higher_is_normal"` if lower scores mean more anomalous, `method="storey"` for adaptive BH, `groups=` for Mondrian calibration, or `calib_weights=` and `test_weights=` for weighted selection (WCS). Ties, such as integer judge scores, stay valid and conservative. The lower-level stateless `calculate_p_val(test_scores, calibration_scores)` remains available when you only want raw p-values.
 
 ## 4. Stream monitoring
 

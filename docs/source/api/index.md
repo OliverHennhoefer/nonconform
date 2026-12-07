@@ -23,6 +23,18 @@ For the public compatibility contract, see
       show_root_heading: true
       heading_level: 3
 
+## Precomputed-Score Calibration
+
+First-class conformal calibration, FDR-controlled selection (BH, Storey-BH, and
+weighted WCS), and simultaneous FPR/FDP certification directly on precomputed
+1D anomaly scores (for example LLM judges, embedding distances, or external
+model outputs).
+
+::: nonconform.calibration
+    options:
+      show_root_heading: true
+      heading_level: 3
+
 ## Resampling Strategies
 
 ::: nonconform.resampling
