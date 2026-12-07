@@ -14,6 +14,7 @@ Contents:
 8. Bounds on realized false discoveries (FDP)
 9. Repeated splits with e-values
 10. Inspecting p-values and scores
+11. Planning calibration size and diagnosing power bottlenecks
 
 ## 1. Certified threshold (FPR) from a detector
 
@@ -376,3 +377,44 @@ print("BH-adjusted:", result.adjusted_p_values(method="bh"))
 ```
 
 `last_result` describes the most recent `score_samples`, `compute_p_value(s)` or `select` call. Thresholding `adjusted_p_values(...)` at `alpha` reproduces `select()`. For online FDR over an open-ended sequence of single tests, install `nonconform[fdr]` and follow the online FDR section of the [FDR guide](https://oliverhennhoefer.github.io/nonconform/user_guide/fdr_control/).
+
+## 11. Planning calibration size and diagnosing power bottlenecks
+
+Use `nonconform.diagnostics` before fitting to check whether a calibration size, batch size, and `alpha` can reach your power goal, or call `detector.diagnose(x_val, y_val)` on a separate labeled validation batch to tell whether low power comes from setup limits or weak tail scoring.
+
+```python
+import numpy as np
+from sklearn.ensemble import IsolationForest
+
+from nonconform import ConformalDetector, Split
+from nonconform.diagnostics import (
+    diagnose_setup,
+    min_calibration_size,
+    power_ceiling,
+)
+
+# Label-free feasibility check before fitting
+print("ceiling:", round(power_ceiling(1_000, 1_000, 5, 0.10), 3))
+print("min n_calib:", min_calibration_size(n_test=1_000, n_anomalies=5, alpha=0.10))
+plan = diagnose_setup(n_calib=1_000, n_test=1_000, alpha=0.10, n_anomalies=5)
+print(plan.summary())
+
+# Labeled validation bottleneck attribution after fitting
+rng = np.random.default_rng(0)
+x_reference = rng.normal(size=(600, 4))
+x_val = np.vstack([rng.normal(size=(95, 4)), rng.normal(5.0, 1.0, size=(5, 4))])
+y_val = np.r_[np.zeros(95, dtype=int), np.ones(5, dtype=int)]
+
+detector = ConformalDetector(
+    detector=IsolationForest(random_state=0),
+    strategy=Split(n_calib=300),
+    seed=0,
+).fit(x_reference)
+
+report = detector.diagnose(x_val, y_val, alpha=0.10)
+print(report.summary())
+print(report.to_frame())
+```
+
+`diagnose()` never mutates `last_result`, `last_selection_result`, or prepared weights. Do not tune `alpha`, switch procedures, or change detectors on the same evaluation batch after reading diagnostic output; apply changes to fresh data.
+

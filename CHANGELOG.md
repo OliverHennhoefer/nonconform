@@ -20,6 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `save`, `load`, `select`, `is_anomalous`, `rule_expression`) with bit-exact
   `float64` hex serialization, explicit `±inf` encoding, raw-score polarity
   conversion, and JSON-validated audit metadata.
+- Added `nonconform.diagnostics` (`power_ceiling`, `min_calibration_size`,
+  `diagnose_setup`, `diagnose_bottleneck`, `SetupDiagnostics`,
+  `BottleneckDiagnostics`, `AlternativeOutcome`) and the
+  `ConformalDetector.diagnose(...)` convenience method for label-free setup
+  feasibility planning and labeled validation bottleneck attribution across
+  scoring, calibration, and selection regimes (following Hennhöfer and
+  Preisach, arXiv:2603.23205v2).
+
+### Changed
+
+- Empty `select()` warnings on `nonconform.fdr` now cover all batch discovery
+  modes: classical `Empirical` (including grouped calibration),
+  `ConditionalEmpirical` with `tie_break="classical"` (checking the adjusted
+  floor `h(1 / (n + 1))`), weighted mode (reporting calibration `n_eff` and
+  weighted self-atom concentration), and `DerandomizedSplits` (checking the
+  per-split e-value cap `n_calib + 1` against `m / alpha`). Selection results
+  are unchanged.
 
 ## [2.2.0] - 2026-12-07
 

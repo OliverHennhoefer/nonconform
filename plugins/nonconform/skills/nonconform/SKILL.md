@@ -83,6 +83,7 @@ For everything else, `references/workflows.md` has a complete, tested snippet pe
 - **Stream monitoring** with `ExchangeabilityMonitor`
 - **Pre-fitted detector** with a separate calibration set (`calibrate()`)
 - **Covariate shift** (weighted p-values), **groups** such as sites or sensors (Mondrian), **e-values** (`DerandomizedSplits`) and **FDP bounds**
+- **Discovery feasibility and bottleneck diagnostics** (`nonconform.diagnostics` and `detector.diagnose(...)`)
 
 ## Step 4: Check the assumptions before trusting the output
 
@@ -141,7 +142,7 @@ nonconform adjusts some detector parameters it finds in `get_params()`: it sets 
 
 ## Troubleshooting
 
-- **`select()` flags nothing and logs a p-value floor warning**: the calibration set is too small for the batch size and `alpha`. See Step 2.
+- **`select()` flags nothing and logs a p-value floor, weighted, or e-value warning**: the calibration set, weight concentration, or per-split e-value cap may block discoveries for this batch size and `alpha`. Run `detector.diagnose(n_test=...)` (or `detector.diagnose(x_val, y_val)` on a separate labeled validation batch) to separate setup caps from weak scoring (`references/workflows.md`, section 11).
 - **`select()` flags nothing and the warning says calibration size is not the limit**: the batch has no anomalies the detector can separate from normal points. Check `score_polarity` and the detector; if a per-point false-alarm cap fits the decision, use `fpr_bounds()` (`references/workflows.md`, section 1).
 - **Almost everything is flagged**: the reference data do not match the new normal data (drift, a different pipeline, unscaled features), or a custom detector's score direction is inverted.
 - **`threshold_for()` returns `inf` and `certificate.select()` flags nothing**: the target is below the certificate's floor. Use more calibration scores or conditional p-values (`references/workflows.md`, section 2).

@@ -91,6 +91,20 @@ for the intentional replacement of the previous FDP-specific API.
       show_root_heading: true
       heading_level: 3
 
+## Discovery Diagnostics
+
+Label-free setup feasibility planning (`diagnose_setup`, `power_ceiling`,
+`min_calibration_size`) and labeled validation bottleneck attribution
+(`diagnose_bottleneck`), also accessible through `ConformalDetector.diagnose(...)`.
+Diagnostics never mutate detector state and do not confer a guarantee to
+post-hoc changes on the same evaluation batch; use them to plan calibration
+budgets or diagnose design limits on fresh data.
+
+::: nonconform.diagnostics
+    options:
+      show_root_heading: true
+      heading_level: 3
+
 ## Martingales
 
 ::: nonconform.martingales

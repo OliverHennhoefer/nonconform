@@ -59,6 +59,15 @@ PUBLIC_MODULE_EXPORTS = {
         "BaseConformalDetector",
         "ConformalDetector",
     ],
+    "nonconform.diagnostics": [
+        "AlternativeOutcome",
+        "BottleneckDiagnostics",
+        "SetupDiagnostics",
+        "diagnose_bottleneck",
+        "diagnose_setup",
+        "min_calibration_size",
+        "power_ceiling",
+    ],
     "nonconform.enums": [
         "ConformalMode",
         "Distribution",

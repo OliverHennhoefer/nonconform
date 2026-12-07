@@ -577,3 +577,49 @@ rule that did not train or tune on the calibration set. Pass
 `score_polarity="higher_is_normal"` when lower raw scores indicate stronger
 anomalies (such as log-likelihoods or cosine similarities).
 
+## Discovery feasibility and bottleneck diagnostics
+
+Plan calibration budgets before fitting with `diagnose_setup(...)`,
+`power_ceiling(...)`, and `min_calibration_size(...)`, or attribute low
+validation power between setup caps and weak scoring with
+`detector.diagnose(x_val, y_val)`:
+
+```python
+import numpy as np
+from sklearn.ensemble import IsolationForest
+
+from nonconform import ConformalDetector, Split
+from nonconform.diagnostics import (
+    diagnose_setup,
+    min_calibration_size,
+    power_ceiling,
+)
+
+# 1. Pre-fit feasibility planning (no labels or fitted detector needed)
+print("perfect-separation ceiling:", round(power_ceiling(1000, 1000, 5, 0.10), 3))
+print("min n_calib for delta_bh<=1:", min_calibration_size(n_test=1000, n_anomalies=5, alpha=0.10))
+plan = diagnose_setup(n_calib=1000, n_test=1000, alpha=0.10, n_anomalies=5)
+print(plan.summary())
+
+# 2. Post-fit labeled validation bottleneck attribution
+rng = np.random.default_rng(42)
+x_reference = rng.normal(size=(500, 4))
+x_val = np.vstack([rng.normal(size=(95, 4)), rng.normal(loc=4.5, size=(5, 4))])
+y_val = np.r_[np.zeros(95, dtype=int), np.ones(5, dtype=int)]
+
+detector = ConformalDetector(
+    detector=IsolationForest(random_state=42),
+    strategy=Split(n_calib=250),
+    seed=42,
+).fit(x_reference)
+
+report = detector.diagnose(x_val, y_val, alpha=0.10)
+print(report.summary())
+print(report.to_frame())
+```
+
+`detector.diagnose(...)` leaves `last_result`, `last_selection_result`, and
+prepared weights unchanged. Never tune `alpha`, switch procedures, or swap
+detectors on the same evaluation batch after reading diagnostic output; apply
+design changes only to fresh data.
+

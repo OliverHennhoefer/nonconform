@@ -220,22 +220,51 @@ With fewer calibration scores, any discovery requires at least
 can be selected when `n + 1 < 1 / alpha`. For example, 600 calibration scores
 are too few for a single discovery among 100 tests at `alpha=0.1`; 999 suffice.
 
-When a standard `select(...)` with classical `Empirical` p-values returns no
-discoveries and the floor exceeds the first step-up threshold (`alpha / m` for
-BH, `alpha / (m * pi0_hat)` for Storey-BH), it logs a warning on the
-`nonconform.fdr` logger that states the calibration size needed for a single
-discovery. The warning does not change the selection. Randomized, conditional,
-KDE-based, and weighted values have different floors and are not checked.
+When `select(...)` returns no discoveries, `nonconform.fdr` logs a regime-aware
+warning without changing the selection:
 
-Any other empty standard selection logs a different warning on the same logger.
-It reports the smallest p-value in the batch and the threshold a single
-discovery needed. For classical `Empirical` p-values whose floor permitted a
-discovery, it states that calibration size is not the cause: either the batch
-holds no anomalies or the detector does not separate them from normal points.
-With `Split`, it also points to `fpr_bounds()`. With groups, smaller groups can
-still be too small, so calibration size stays among the possible causes and
-`fpr_bounds()`, which rejects grouped calibration, is not suggested. Weighted
-selections are not covered.
+- **Classical `Empirical` p-values**: if the floor `1 / (n + 1)` exceeds the
+  first step-up threshold (`alpha / m` for BH, `alpha / (m * pi0_hat)` for
+  Storey-BH), the warning states the calibration size needed for a single
+  discovery. Otherwise it reports the smallest p-value and threshold, states
+  that calibration size is not the limit (when ungrouped), asks to verify
+  `score_polarity`, and with ungrouped `Split` points to `fpr_bounds()`.
+- **`ConditionalEmpirical` with `tie_break="classical"`**: checks the adjusted
+  calibration-conditional floor `h(1 / (n + 1))` against the first step-up
+  threshold and reports when that raised floor blocks discoveries.
+- **Weighted mode (WCS)**: reports the calibration effective sample size
+  `n_eff` and the share of test points whose weighted self-atom
+  `w_j / (sum(w_cal) + w_j)` exceeds `alpha / m` (descriptive markers, not
+  exact WCS rejection boundaries).
+- **`DerandomizedSplits` (e-BH)**: compares the per-split e-value ceiling
+  `n_calib + 1` against the single-discovery e-BH cutoff `m / alpha`.
+
+### Discovery feasibility and bottleneck diagnostics
+
+The calibration-size condition `n + 1 >= m / alpha` is a special case of the
+scoring–calibration–selection power limits analyzed in Hennhöfer and Preisach
+([arXiv:2603.23205v2](https://arxiv.org/abs/2603.23205)). Use
+`nonconform.diagnostics` (or `detector.diagnose(...)`) to audit a setup before
+deploying or to diagnose why a validation batch made few discoveries:
+
+- **Label-free planning** (`diagnose_setup`, `power_ceiling`,
+  `min_calibration_size`): checks the discrete p-value floor `p_min`, minimum
+  feasible rank `k_min`, rank-resolution ratio `delta_bh`, exact finite-sample
+  perfect-separation BH power ceiling (Corollary 2 for split-conformal
+  `Empirical` and `ConditionalEmpirical` with `tie_break="classical"`),
+  `FPRCertificate` floor, per-group floors, and descriptive weighted markers
+  (`n_eff` and `p_min_w`). Without labeled anomalies, diagnostics can rule out
+  infeasible configurations but cannot prove that a power target will be met.
+- **Labeled validation attribution** (`diagnose_bottleneck` /
+  `detector.diagnose(x_val, y_val)`): separates `"setup"`, `"scoring"`,
+  `"polarity"`, `"calibration_or_procedure"`, and `"mixed"` bottlenecks by
+  comparing the setup ceiling, extreme-tail anomaly recall at FPR
+  `alpha * m1 / m` (alongside AUROC and top-end score ties), realized power,
+  and principled alternative procedures on the same frozen scores.
+
+Do not change `alpha`, procedures, or detectors on the same evaluation batch
+after inspecting diagnostics; apply design adjustments to fresh data.
+
 
 ## Adaptive BH with Storey's estimator
 
