@@ -96,6 +96,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConformalDetector.prepare_weights_for()` now checks DataFrame feature names
   consistently with inference methods.
 
+### Security
+
+- Bumped indirect dependency `filelock` from `4.2.1` to `4.3.0`
+  (CVE-2026-144352).
+
 ## [2.1.0] - 2026-11-20
 
 ### Added
