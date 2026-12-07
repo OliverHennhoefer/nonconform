@@ -58,6 +58,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the conditional guarantee on every calibration draw. Thanks to Chen-Yang Su
   (@chenyangsu) for the original fix in #86.
 
+- `FDPCertificate` now supports `pickle` and `copy.deepcopy`, preserving its
+  prepared envelope without resampling.
+- `CrossValidation.fit_calibrate()` now deep-copies the detector before fitting
+  each fold, preventing in-place mutation of nested estimators such as
+  `Pipeline` steps.
+- `ExchangeabilityMonitor.from_split_detector()` now rejects group-conditional
+  `Split` detectors instead of silently pooling groups into one monitor.
+- `SimpleJumperMartingale(jump=1.0).update()` no longer emits a
+  `RuntimeWarning` from `log1p(-1.0)`.
+- `SklearnWeightEstimator.fit()` and `BootstrapBaggedWeightEstimator.fit()` now
+  raise a clear `ValueError` on empty test batches, and bagged weighting no
+  longer warns when a base classifier predicts zero weight.
+- `false_discovery_rate()` and `statistical_power()` now accept Python lists
+  and consistently return built-in `float`. Inputs of different shapes now
+  raise `ValueError` instead of being silently broadcast.
+- Weighted FDR selection now validates `seed` like the rest of the package: a
+  non-negative integer (NumPy integers included) or `None`. Other seed objects
+  that NumPy's `default_rng` accepted, such as `SeedSequence`, now raise
+  `TypeError`. Boolean values are now rejected for numeric parameters such as
+  `alpha`, `delta`, martingale `epsilon`/`jump` and alarm thresholds.
+- `ConformalDetector.prepare_weights_for()` now checks DataFrame feature names
+  consistently with inference methods.
+
 ## [2.1.0] - 2026-11-20
 
 ### Added

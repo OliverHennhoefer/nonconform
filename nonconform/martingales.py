@@ -64,6 +64,8 @@ def _validate_positive_threshold(name: str, threshold: float | None) -> float | 
     """Validate alarm threshold semantics."""
     if threshold is None:
         return None
+    if isinstance(threshold, bool | np.bool_):
+        raise ValueError(f"{name} must be a positive finite float or None.")
     try:
         threshold_float = float(threshold)
     except (TypeError, ValueError) as exc:
@@ -177,6 +179,11 @@ class BaseMartingale(ABC):
     """
 
     def __init__(self, alarm_config: AlarmConfig | None = None) -> None:
+        if alarm_config is not None and not isinstance(alarm_config, AlarmConfig):
+            raise TypeError(
+                "alarm_config must be an AlarmConfig instance or None, "
+                f"got {type(alarm_config).__name__}."
+            )
         self._alarm_config = alarm_config if alarm_config is not None else AlarmConfig()
         self.reset()
 
@@ -202,7 +209,7 @@ class BaseMartingale(ABC):
         self, p_values: Sequence[float] | np.ndarray
     ) -> list[MartingaleState]:
         """Update state for each p-value in order and return all snapshots."""
-        return [self.update(float(p_value)) for p_value in p_values]
+        return [self.update(p_value) for p_value in p_values]
 
     def update(self, p_value: float) -> MartingaleState:
         """Ingest one p-value in ``[0, 1]`` and return the updated state."""
@@ -301,8 +308,10 @@ class PowerMartingale(BaseMartingale):
         epsilon: float = 0.5,
         alarm_config: AlarmConfig | None = None,
     ) -> None:
+        if isinstance(epsilon, bool | np.bool_):
+            raise ValueError(f"epsilon must be in (0, 1], got {epsilon!r}.")
         self.epsilon = float(epsilon)
-        if not (0.0 < self.epsilon <= 1.0):
+        if not np.isfinite(self.epsilon) or not (0.0 < self.epsilon <= 1.0):
             raise ValueError(f"epsilon must be in (0, 1], got {self.epsilon}.")
         super().__init__(alarm_config=alarm_config)
 
@@ -335,9 +344,20 @@ class SimpleMixtureMartingale(BaseMartingale):
         alarm_config: AlarmConfig | None = None,
     ) -> None:
         if epsilons is None:
-            if n_grid < 2:
-                raise ValueError(f"n_grid must be at least 2, got {n_grid}.")
-            if not (0.0 < min_epsilon <= 1.0):
+            # Integral floats such as 5.0 were accepted before and stay valid.
+            if (
+                isinstance(n_grid, bool | np.bool_)
+                or not isinstance(n_grid, int | np.integer | float | np.floating)
+                or (
+                    isinstance(n_grid, float | np.floating)
+                    and not float(n_grid).is_integer()
+                )
+                or n_grid < 2
+            ):
+                raise ValueError(f"n_grid must be an integer >= 2, got {n_grid!r}.")
+            if isinstance(min_epsilon, bool | np.bool_) or not (
+                0.0 < min_epsilon <= 1.0
+            ):
                 raise ValueError(f"min_epsilon must be in (0, 1], got {min_epsilon}.")
             self.epsilons = np.linspace(float(min_epsilon), 1.0, int(n_grid))
         else:
@@ -521,8 +541,10 @@ class SimpleJumperMartingale(BaseMartingale):
         jump: float = 0.01,
         alarm_config: AlarmConfig | None = None,
     ) -> None:
+        if isinstance(jump, bool | np.bool_):
+            raise ValueError(f"jump must be in (0, 1], got {jump!r}.")
         self.jump = float(jump)
-        if not (0.0 < self.jump <= 1.0):
+        if not np.isfinite(self.jump) or not (0.0 < self.jump <= 1.0):
             raise ValueError(f"jump must be in (0, 1], got {self.jump}.")
         self._epsilons = np.array([-1.0, 0.0, 1.0], dtype=float)
         super().__init__(alarm_config=alarm_config)
@@ -534,15 +556,12 @@ class SimpleJumperMartingale(BaseMartingale):
     def _compute_log_increment(self, p_value: float) -> float:
         """Return log increment by one Simple Jumper update."""
         log_capital_prev = _logsumexp(self._log_components)
-        log_stay = np.log1p(-self.jump)
-        log_jump = np.log(self.jump / 3.0)
-
-        log_components_after_jump = np.empty_like(self._log_components)
-        for i, log_component in enumerate(self._log_components):
-            log_components_after_jump[i] = np.logaddexp(
-                log_stay + log_component,
-                log_jump + log_capital_prev,
-            )
+        log_stay = float("-inf") if self.jump == 1.0 else float(np.log1p(-self.jump))
+        log_jump = float(np.log(self.jump / 3.0))
+        log_components_after_jump = np.logaddexp(
+            log_stay + self._log_components,
+            log_jump + log_capital_prev,
+        )
 
         betting_terms = 1.0 + self._epsilons * (p_value - 0.5)
         # Note: with epsilons=[-1, 0, 1] and p_value in [0, 1], betting_terms are

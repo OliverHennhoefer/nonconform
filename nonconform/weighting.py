@@ -362,6 +362,8 @@ class SklearnWeightEstimator(BaseWeightEstimator):
         """
         if calibration_samples.shape[0] == 0:
             raise ValueError("Calibration samples are empty. Cannot compute weights.")
+        if test_samples.shape[0] == 0:
+            raise ValueError("Test samples are empty. Cannot compute weights.")
 
         # Prepare data (Calib=0, Test=1 labels)
         x_joint, y_joint = self._prepare_training_data(
@@ -509,10 +511,12 @@ class BootstrapBaggedWeightEstimator(BaseWeightEstimator):
             test_samples: Array of test data samples.
 
         Raises:
-            ValueError: If calibration_samples is empty.
+            ValueError: If calibration_samples or test_samples is empty.
         """
         if calibration_samples.shape[0] == 0:
             raise ValueError("Calibration samples are empty. Cannot compute weights.")
+        if test_samples.shape[0] == 0:
+            raise ValueError("Test samples are empty. Cannot compute weights.")
 
         n_calib, n_test = len(calibration_samples), len(test_samples)
         sample_size = min(n_calib, n_test)
@@ -556,8 +560,9 @@ class BootstrapBaggedWeightEstimator(BaseWeightEstimator):
             w_c_all, w_t_all = base_est.get_weights(calibration_samples, test_samples)
 
             # Accumulate log-weights for geometric mean aggregation
-            sum_log_weights_calib += np.log(w_c_all)
-            sum_log_weights_test += np.log(w_t_all)
+            with np.errstate(divide="ignore"):
+                sum_log_weights_calib += np.log(w_c_all)
+                sum_log_weights_test += np.log(w_t_all)
 
         # Geometric mean aggregation: exp(mean(log-weights))
         w_calib_final = np.exp(sum_log_weights_calib / self.n_bootstraps)
