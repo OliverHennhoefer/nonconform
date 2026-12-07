@@ -25,7 +25,7 @@ from ._internal.conditional_calibration import (
     normalize_conditional_calibration_method,
     validate_delta,
 )
-from ._internal.validation import validate_finite
+from ._internal.validation import validate_finite, validate_non_negative_finite
 
 TieBreakModeInput = TieBreakMode | Literal["classical", "randomized"]
 
@@ -398,12 +398,8 @@ def calculate_weighted_p_val(
         )
     validate_finite("scores", scores)
     validate_finite("calibration_set", calibration_set)
-    validate_finite("test_weights", w_scores)
-    validate_finite("calib_weights", w_calib)
-    if np.any(w_scores < 0):
-        raise ValueError("test_weights must be non-negative.")
-    if np.any(w_calib < 0):
-        raise ValueError("calib_weights must be non-negative.")
+    validate_non_negative_finite("test_weights", w_scores)
+    validate_non_negative_finite("calib_weights", w_calib)
 
     sort_idx = np.argsort(calibration_set)
     sorted_scores = calibration_set[sort_idx]

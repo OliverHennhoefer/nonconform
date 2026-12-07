@@ -37,6 +37,8 @@ def normalize_conditional_calibration_method(
 
 def validate_delta(delta: float) -> float:
     """Validate calibration confidence level."""
+    if isinstance(delta, bool | np.bool_):
+        raise ValueError("delta must be a float in (0, 1).")
     try:
         delta_value = float(delta)
     except (TypeError, ValueError) as exc:
@@ -105,8 +107,9 @@ def compute_aseq(n_calibration: int, k: int, delta: float) -> np.ndarray:
     """Compute the Simes calibration sequence."""
     n_cal = _validate_n_calibration(n_calibration)
     delta_value = validate_delta(delta)
-    if not isinstance(k, int):
+    if isinstance(k, bool | np.bool_) or not isinstance(k, int | np.integer):
         raise TypeError("k must be an integer.")
+    k = int(k)
     if k < 1:
         raise ValueError("k must be at least 1.")
     if k > n_cal:
@@ -204,7 +207,7 @@ def estimate_fs_correction(
     n_cal = _validate_n_calibration(n_calibration)
     if n_cal < _MIN_ASYMPTOTIC_N_CAL:
         return 0.0
-    if not isinstance(n_mc, int) or n_mc < 100:
+    if isinstance(n_mc, bool | np.bool_) or not isinstance(n_mc, int) or n_mc < 100:
         raise ValueError("n_mc must be an integer >= 100.")
 
     generator = np.random.default_rng() if rng is None else rng
@@ -281,7 +284,11 @@ def calibrate_conditional_p_values(
         epsilon = np.sqrt(np.log(2.0 / delta_value) / (2.0 * n_cal))
         return np.minimum(1.0, p_vals + epsilon), fs_correction
 
-    if not isinstance(simes_kden, int) or simes_kden < 1:
+    if (
+        isinstance(simes_kden, bool | np.bool_)
+        or not isinstance(simes_kden, int)
+        or simes_kden < 1
+    ):
         raise ValueError("simes_kden must be a positive integer.")
     k = max(1, int(n_cal / simes_kden))
 
