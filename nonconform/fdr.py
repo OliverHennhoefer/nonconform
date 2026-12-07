@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import json
+import math
+import os
+from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 
 from nonconform.structures import ConformalResult
 
-from ._internal import Pruning
+from ._internal import Pruning, ScorePolarity
 from ._internal import certificates as _certificates
 from ._internal import e_values as _e_value_core
 from ._internal import fdp_bounds as _fdp_bounds
 from ._internal import fpr_bounds as _fpr_bounds
+from ._internal import validation as _validation
 from ._internal import wcs as _wcs
 
 
@@ -532,6 +539,85 @@ class FPRCertificate:
             }
         )
 
+    def export_threshold(
+        self,
+        *,
+        target_fpr: float | None = None,
+        threshold: float | None = None,
+        score_polarity: ScorePolarity
+        | Literal["higher_is_anomalous", "higher_is_normal"] = "higher_is_anomalous",
+        metadata: Mapping[str, Any] | None = None,
+    ) -> CertifiedThreshold:
+        """Export a single certified threshold rule as a portable JSON artifact.
+
+        Produces an immutable :class:`CertifiedThreshold` containing the exact
+        IEEE-754 ``float64`` cutoff, raw-score polarity and comparison operator
+        (``">="`` for ``"higher_is_anomalous"`` or ``"<="`` for
+        ``"higher_is_normal"``), simultaneous FPR upper bound, empirical
+        calibration FPR, confidence, calibration size, and optional JSON-safe
+        audit metadata.
+
+        Exactly one of ``target_fpr`` or ``threshold`` must be supplied.
+        ``threshold`` is interpreted in this certificate's internal
+        anomalous-higher space (matching :meth:`bound_at` and :meth:`select`).
+        Pass ``score_polarity="higher_is_normal"`` (for example
+        ``detector.score_polarity`` for scikit-learn normality scorers) to
+        convert the exported rule so it can be applied directly to raw scorer
+        outputs without negating scores at inference time.
+
+        Args:
+            target_fpr: Desired operational false-positive-rate cap in
+                ``(0, 1)``. Mutually exclusive with ``threshold``.
+            threshold: Explicit threshold in anomalous-higher space (may be
+                finite or ``±inf``). Mutually exclusive with ``target_fpr``.
+            score_polarity: Raw-score direction expected by the downstream
+                deployment consumer. Defaults to ``"higher_is_anomalous"``.
+            metadata: Optional mapping of strictly JSON-serializable audit
+                fields (for example model version or dataset identifier).
+
+        Returns:
+            An immutable, RFC 8259 JSON-serializable :class:`CertifiedThreshold`.
+        """
+        if (threshold is None) == (target_fpr is None):
+            raise ValueError("Supply exactly one of threshold or target_fpr.")
+        polarity = _fpr_bounds.normalize_export_polarity(score_polarity)
+        meta = _fpr_bounds.validate_json_metadata(metadata)
+        if target_fpr is not None:
+            resolved_target: float | None = _fpr_bounds.validate_target_fpr(target_fpr)
+            norm_threshold = np.float64(self.threshold_for(resolved_target))
+        else:
+            resolved_target = None
+            thresholds, scalar = _fpr_bounds.as_threshold_query(threshold)
+            if not scalar:
+                raise ValueError("threshold must be a scalar for export_threshold().")
+            norm_threshold = np.float64(thresholds[0])
+
+        counts, bounds = self._query(np.array([float(norm_threshold)], dtype=float))
+        emp_fpr = float(counts[0] / self.n_calibration)
+        bound = float(bounds[0])
+
+        if polarity is ScorePolarity.HIGHER_IS_NORMAL:
+            raw_threshold = np.float64(-norm_threshold)
+            comparison: Literal[">=", "<="] = "<="
+        else:
+            raw_threshold = np.float64(norm_threshold)
+            comparison = ">="
+
+        return CertifiedThreshold._construct(
+            schema_version=_fpr_bounds.THRESHOLD_SCHEMA_VERSION,
+            method=self.method,
+            score_polarity=polarity,
+            comparison=comparison,
+            threshold=raw_threshold,
+            target_fpr=resolved_target,
+            certified_fpr_upper_bound=bound,
+            empirical_fpr=emp_fpr,
+            confidence=self.confidence,
+            n_calibration=self.n_calibration,
+            critical_value=self.critical_value,
+            metadata=meta,
+        )
+
     @property
     def calibration_scores(self) -> np.ndarray:
         """Read-only calibration scores in their original order."""
@@ -578,6 +664,354 @@ class FPRCertificate:
     def method(self) -> str:
         """The fixed certificate construction method."""
         return "ks"
+
+
+@dataclass(slots=True, init=False, eq=False)
+class CertifiedThreshold:
+    """Immutable, portable certified raw-score threshold artifact.
+
+    Construct via :meth:`FPRCertificate.export_threshold` or reload from JSON
+    with :meth:`from_dict`, :meth:`from_json`, or :meth:`load`.
+
+    Serializes to strict RFC 8259 JSON (representing ``±inf`` explicitly via
+    ``threshold_kind`` and preserving exact IEEE-754 ``float64`` bit patterns
+    via ``threshold_hex``) so thresholds certified offline can be audited and
+    deployed across Python, Rust, Go, Java, TypeScript, or SQL without losing
+    tie-exclusion precision or score polarity.
+
+    When applying the rule in Python, :meth:`select` and :meth:`is_anomalous`
+    promote incoming scores to ``float64`` before comparing with
+    ``score >= threshold`` (for ``"higher_is_anomalous"``) or
+    ``score <= threshold`` (for ``"higher_is_normal"``), preserving exact
+    lower-precision (``float16`` / ``float32``) tie exclusion.
+    """
+
+    _schema_version: str
+    _method: str
+    _score_polarity: ScorePolarity
+    _comparison: Literal[">=", "<="]
+    _threshold: np.float64
+    _target_fpr: float | None
+    _certified_fpr_upper_bound: float
+    _empirical_fpr: float
+    _confidence: float
+    _n_calibration: int
+    _critical_value: float
+    _metadata: dict[str, Any]
+
+    def __init__(self) -> None:
+        """Require construction via export_threshold() or JSON loaders."""
+        raise TypeError(
+            "Use FPRCertificate.export_threshold(), CertifiedThreshold.from_dict(), "
+            "from_json(), or load()."
+        )
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Prevent mutation after validated construction."""
+        raise AttributeError("CertifiedThreshold is immutable.")
+
+    def __delattr__(self, name: str) -> None:
+        """Prevent deletion of artifact fields."""
+        raise AttributeError("CertifiedThreshold is immutable.")
+
+    @classmethod
+    def _construct(
+        cls,
+        *,
+        schema_version: str,
+        method: str,
+        score_polarity: ScorePolarity,
+        comparison: Literal[">=", "<="],
+        threshold: np.float64,
+        target_fpr: float | None,
+        certified_fpr_upper_bound: float,
+        empirical_fpr: float,
+        confidence: float,
+        n_calibration: int,
+        critical_value: float,
+        metadata: dict[str, Any],
+    ) -> CertifiedThreshold:
+        obj = object.__new__(cls)
+        object.__setattr__(obj, "_schema_version", schema_version)
+        object.__setattr__(obj, "_method", method)
+        object.__setattr__(obj, "_score_polarity", score_polarity)
+        object.__setattr__(obj, "_comparison", comparison)
+        object.__setattr__(obj, "_threshold", np.float64(threshold))
+        object.__setattr__(obj, "_target_fpr", target_fpr)
+        object.__setattr__(
+            obj, "_certified_fpr_upper_bound", float(certified_fpr_upper_bound)
+        )
+        object.__setattr__(obj, "_empirical_fpr", float(empirical_fpr))
+        object.__setattr__(obj, "_confidence", float(confidence))
+        object.__setattr__(obj, "_n_calibration", int(n_calibration))
+        object.__setattr__(obj, "_critical_value", float(critical_value))
+        object.__setattr__(obj, "_metadata", deepcopy(metadata))
+        return obj
+
+    def __eq__(self, other: object) -> bool:
+        """Compare all semantic fields, including exact float64 threshold value."""
+        if not isinstance(other, CertifiedThreshold):
+            return NotImplemented
+        return (
+            self._schema_version == other._schema_version
+            and self._method == other._method
+            and self._score_polarity is other._score_polarity
+            and self._comparison == other._comparison
+            and float(self._threshold) == float(other._threshold)
+            and self._target_fpr == other._target_fpr
+            and self._certified_fpr_upper_bound == other._certified_fpr_upper_bound
+            and self._empirical_fpr == other._empirical_fpr
+            and self._confidence == other._confidence
+            and self._n_calibration == other._n_calibration
+            and self._critical_value == other._critical_value
+            and self._metadata == other._metadata
+        )
+
+    def __repr__(self) -> str:
+        """Return a concise audit summary of the certified threshold."""
+        return (
+            f"CertifiedThreshold(rule={self.rule_expression()!r}, "
+            f"score_polarity={_fpr_bounds.polarity_to_str(self._score_polarity)!r}, "
+            f"certified_fpr_upper_bound={self._certified_fpr_upper_bound:.4g}, "
+            f"confidence={self._confidence:g}, n_calibration={self._n_calibration})"
+        )
+
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[[dict[str, Any]], CertifiedThreshold], tuple[dict[str, Any]]]:
+        """Support pickle and copy.deepcopy via the validated dictionary schema."""
+        return self.from_dict, (self.to_dict(),)
+
+    def select(
+        self, scores: np.ndarray | pd.Series | Sequence[float]
+    ) -> np.ndarray | pd.Series:
+        """Apply this certified threshold rule to a batch of raw scores.
+
+        Promotes scores to ``float64`` before applying ``>=`` or ``<=``,
+        preserving exact tie exclusion for ``float16`` and ``float32`` inputs.
+        Returns a pandas ``Series`` named ``"selected"`` when given a
+        ``Series``, otherwise a 1D Boolean NumPy ``ndarray``.
+        """
+        index = scores.index if isinstance(scores, pd.Series) else None
+        arr = _fpr_bounds.as_scores("scores", scores)
+        if self._comparison == ">=":
+            mask = arr >= self._threshold
+        else:
+            mask = arr <= self._threshold
+        if index is not None:
+            return pd.Series(mask, index=index, name="selected")
+        return mask
+
+    def is_anomalous(self, score: float) -> bool:
+        """Apply this certified threshold rule to a single finite scalar score."""
+        val = _fpr_bounds.as_finite_scalar("score", score)
+        if self._comparison == ">=":
+            return bool(val >= self._threshold)
+        return bool(val <= self._threshold)
+
+    def rule_expression(self, score_name: str = "score") -> str:
+        """Return a readable comparison expression in the raw score's polarity."""
+        val = float(self._threshold)
+        if math.isinf(val):
+            empty = (self._comparison == ">=" and val > 0.0) or (
+                self._comparison == "<=" and val < 0.0
+            )
+            return "FALSE" if empty else "TRUE"
+        return f"{score_name} {self._comparison} {val!r}"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this artifact to a strict RFC 8259 JSON-compatible dict."""
+        val, hex_val, kind = _fpr_bounds.encode_threshold_value(self._threshold)
+        return {
+            "schema_version": self._schema_version,
+            "method": self._method,
+            "score_polarity": _fpr_bounds.polarity_to_str(self._score_polarity),
+            "comparison": self._comparison,
+            "threshold": val,
+            "threshold_hex": hex_val,
+            "threshold_kind": kind,
+            "target_fpr": self._target_fpr,
+            "certified_fpr_upper_bound": self._certified_fpr_upper_bound,
+            "empirical_fpr": self._empirical_fpr,
+            "confidence": self._confidence,
+            "n_calibration": self._n_calibration,
+            "critical_value": self._critical_value,
+            "metadata": deepcopy(self._metadata),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> CertifiedThreshold:
+        """Validate and reconstruct a :class:`CertifiedThreshold` from a dict."""
+        if not isinstance(payload, Mapping):
+            raise TypeError("payload must be a mapping.")
+        required = (
+            "schema_version",
+            "method",
+            "score_polarity",
+            "comparison",
+            "threshold_kind",
+            "certified_fpr_upper_bound",
+            "empirical_fpr",
+            "confidence",
+            "n_calibration",
+            "critical_value",
+        )
+        missing = [key for key in required if key not in payload]
+        if missing:
+            raise ValueError(
+                f"CertifiedThreshold payload is missing required keys: "
+                f"{', '.join(missing)}."
+            )
+
+        schema_version = payload["schema_version"]
+        if schema_version != _fpr_bounds.THRESHOLD_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported CertifiedThreshold schema_version {schema_version!r}; "
+                f"expected {_fpr_bounds.THRESHOLD_SCHEMA_VERSION!r}."
+            )
+        method = payload["method"]
+        if not isinstance(method, str) or not method.strip():
+            raise ValueError("method must be a non-empty string.")
+        polarity = _fpr_bounds.normalize_export_polarity(payload["score_polarity"])
+        comparison = payload["comparison"]
+        expected_comparison: Literal[">=", "<="] = (
+            "<=" if polarity is ScorePolarity.HIGHER_IS_NORMAL else ">="
+        )
+        if comparison != expected_comparison:
+            raise ValueError(
+                f"comparison {comparison!r} is inconsistent with score_polarity "
+                f"{_fpr_bounds.polarity_to_str(polarity)!r} "
+                f"(expected {expected_comparison!r})."
+            )
+
+        threshold = _fpr_bounds.decode_threshold_value(
+            threshold=payload.get("threshold"),
+            threshold_hex=payload.get("threshold_hex"),
+            threshold_kind=payload["threshold_kind"],
+        )
+        raw_target = payload.get("target_fpr")
+        target_fpr = (
+            None if raw_target is None else _fpr_bounds.validate_target_fpr(raw_target)
+        )
+        bound = _fpr_bounds.validate_unit_interval(
+            "certified_fpr_upper_bound", payload["certified_fpr_upper_bound"]
+        )
+        emp_fpr = _fpr_bounds.validate_unit_interval(
+            "empirical_fpr", payload["empirical_fpr"]
+        )
+        confidence = _validation.validate_probability(
+            "confidence", payload["confidence"]
+        )
+        n_cal = _validation.validate_positive_integer(
+            "n_calibration", payload["n_calibration"]
+        )
+        crit = _fpr_bounds.validate_unit_interval(
+            "critical_value", payload["critical_value"]
+        )
+        meta = _fpr_bounds.validate_json_metadata(payload.get("metadata"))
+
+        return cls._construct(
+            schema_version=schema_version,
+            method=method,
+            score_polarity=polarity,
+            comparison=expected_comparison,
+            threshold=threshold,
+            target_fpr=target_fpr,
+            certified_fpr_upper_bound=bound,
+            empirical_fpr=emp_fpr,
+            confidence=confidence,
+            n_calibration=n_cal,
+            critical_value=crit,
+            metadata=meta,
+        )
+
+    def to_json(self, *, indent: int | None = 2) -> str:
+        """Serialize this artifact to a strict RFC 8259 JSON string."""
+        return json.dumps(
+            self.to_dict(), allow_nan=False, indent=indent, sort_keys=True
+        )
+
+    @classmethod
+    def from_json(cls, data: str | bytes | bytearray) -> CertifiedThreshold:
+        """Deserialize and validate a :class:`CertifiedThreshold` from JSON."""
+        try:
+            loaded = json.loads(data)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("Invalid CertifiedThreshold JSON payload.") from exc
+        if not isinstance(loaded, dict):
+            raise ValueError("CertifiedThreshold JSON payload must be a JSON object.")
+        return cls.from_dict(loaded)
+
+    def save(self, path: str | os.PathLike[str], *, indent: int | None = 2) -> Path:
+        """Write this artifact as UTF-8 strict RFC 8259 JSON and return the path."""
+        target = Path(path)
+        target.write_text(self.to_json(indent=indent) + "\n", encoding="utf-8")
+        return target
+
+    @classmethod
+    def load(cls, path: str | os.PathLike[str]) -> CertifiedThreshold:
+        """Load and validate a :class:`CertifiedThreshold` from a JSON file."""
+        return cls.from_json(Path(path).read_text(encoding="utf-8"))
+
+    @property
+    def schema_version(self) -> str:
+        """Portable JSON schema version."""
+        return self._schema_version
+
+    @property
+    def method(self) -> str:
+        """Calibration certificate method (e.g., ``'ks'``)."""
+        return self._method
+
+    @property
+    def score_polarity(self) -> ScorePolarity:
+        """Raw-score direction expected by :meth:`select` and :meth:`is_anomalous`."""
+        return self._score_polarity
+
+    @property
+    def comparison(self) -> Literal[">=", "<="]:
+        """Comparison operator applied to raw scores."""
+        return self._comparison
+
+    @property
+    def threshold(self) -> np.float64:
+        """Exact ``numpy.float64`` threshold in the declared ``score_polarity``."""
+        return self._threshold
+
+    @property
+    def target_fpr(self) -> float | None:
+        """Requested operational FPR target, or ``None`` if exported by threshold."""
+        return self._target_fpr
+
+    @property
+    def certified_fpr_upper_bound(self) -> float:
+        """Simultaneous FPR upper bound certified at this threshold."""
+        return self._certified_fpr_upper_bound
+
+    @property
+    def empirical_fpr(self) -> float:
+        """Empirical calibration tail fraction at this threshold."""
+        return self._empirical_fpr
+
+    @property
+    def confidence(self) -> float:
+        """Simultaneous coverage probability over the calibration draw."""
+        return self._confidence
+
+    @property
+    def n_calibration(self) -> int:
+        """Calibration sample size behind the certificate."""
+        return self._n_calibration
+
+    @property
+    def critical_value(self) -> float:
+        """Prepared finite-sample one-sided KS critical value."""
+        return self._critical_value
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        """Defensive copy of user-supplied JSON audit metadata."""
+        return deepcopy(self._metadata)
 
 
 def conformal_e_values(
@@ -794,6 +1228,7 @@ def weighted_false_discovery_control_from_arrays(
 
 
 __all__ = [
+    "CertifiedThreshold",
     "EValueSelectionResult",
     "FDPCertificate",
     "FPRCertificate",

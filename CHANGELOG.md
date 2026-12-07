@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that differ from the defaults, for example `Split(n_calib=0.2)`,
   `CrossValidation(k=10)` or `JackknifeBootstrap()`, instead of a memory
   address.
+- Added `CertifiedThreshold` (in `nonconform.fdr`) and
+  `FPRCertificate.export_threshold(...)` for portable, strict RFC 8259 JSON
+  threshold export and reload (`to_dict`, `from_dict`, `to_json`, `from_json`,
+  `save`, `load`, `select`, `is_anomalous`, `rule_expression`) with bit-exact
+  `float64` hex serialization, explicit `±inf` encoding, raw-score polarity
+  conversion, and JSON-validated audit metadata.
 
 ### Changed
 

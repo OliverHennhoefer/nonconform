@@ -42,9 +42,17 @@ flagged = certificate.select(scores, target_fpr=0.05)
 
 print("threshold:", threshold)
 print("flagged:", np.flatnonzero(flagged))
+
+# Export a portable, strict-JSON threshold artifact for production / audit logs
+exported = certificate.export_threshold(
+    target_fpr=0.05,
+    score_polarity=detector.score_polarity,
+    metadata={"detector": "IsolationForest"},
+)
+print("portable rule:", exported.rule_expression())
 ```
 
-With probability at least `confidence` over the calibration draw, the certified bound holds at every threshold at once, so picking the threshold from the curve is safe. The guarantee needs clean calibration data and future normal scores that are i.i.d. from the same distribution; exchangeability alone is not enough here. A target below the floor (about 3.85% for 1,000 scores at 95%) returns an infinite threshold that flags nothing. Keep the threshold's NumPy float64 type when comparing scores, or use `certificate.select(...)`.
+With probability at least `confidence` over the calibration draw, the certified bound holds at every threshold at once, so picking the threshold from the curve is safe. The guarantee needs clean calibration data and future normal scores that are i.i.d. from the same distribution; exchangeability alone is not enough here. A target below the floor (about 3.85% for 1,000 scores at 95%) returns an infinite threshold that flags nothing. Keep the threshold's NumPy float64 type when comparing scores, or use `certificate.select(...)`. For non-pickle deployment or cross-language services, save `exported.save("threshold.json")` and reload with `CertifiedThreshold.load("threshold.json")`.
 
 ## 2. Certified threshold from precomputed scores, including low targets
 
