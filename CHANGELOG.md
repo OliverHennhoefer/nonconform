@@ -61,7 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (@chenyangsu) for the original fix in #86.
 - Weighted FDR selection (`nonconform.fdr`) now uses standard
   `logging.getLogger("nonconform.fdr")` without attaching a `StreamHandler` or
-  disabling propagation on the `nonconform` logger.
+  disabling propagation on the `nonconform` logger. Previously the first
+  weighted selection set the package logger to `INFO` with its own handler, so
+  the `Weighted FDR Control` progress bar (and later strategy progress bars)
+  appeared by default and package warnings bypassed application handlers. The
+  progress bar now appears only when `nonconform.fdr` is enabled for `INFO`,
+  as described in the logging guide; set
+  `logging.getLogger("nonconform").setLevel(logging.INFO)` to restore it.
 - `Probabilistic` now accepts non-`ndarray` calibration/weight inputs, caches
   its evaluated KDE CDF grid across repeated calls on the same calibration set,
   and replaces deprecated `scipy.interpolate.interp1d` with `numpy.interp`.
