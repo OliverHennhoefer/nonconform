@@ -64,10 +64,13 @@ def test_score_calibrator_validation_errors():
         ScoreCalibrator(score_polarity=ScorePolarity.AUTO)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="explicit score_polarity"):
         ScoreCalibrator(score_polarity=None)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="seed must be an int or None"):
+    with pytest.raises(TypeError, match="seed must be a non-negative integer"):
         ScoreCalibrator(seed=True)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="seed must be an int or None"):
+    with pytest.raises(TypeError, match="seed must be a non-negative integer"):
         ScoreCalibrator(seed=1.5)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="seed must be a non-negative integer"):
+        ScoreCalibrator(seed=-1)
+    assert ScoreCalibrator(seed=np.int64(3)).seed == 3
     with pytest.raises(ValueError, match="alpha"):
         ScoreCalibrator(alpha=0.0)
 
@@ -383,3 +386,11 @@ def test_empty_selection_warnings():
         assert mask_w.shape == (2,)
     finally:
         logger.removeHandler(handler)
+
+
+def test_failed_grouped_calibration_leaves_calibrator_uncalibrated():
+    cal = ScoreCalibrator().calibrate([1.0, 2.0, 3.0])
+    with pytest.raises(TypeError):
+        cal.calibrate([10.0, 20.0], groups=[{}, {}])
+    assert not cal.is_calibrated
+    assert cal.calibration_groups is None

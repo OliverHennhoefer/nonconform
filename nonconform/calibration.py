@@ -60,6 +60,7 @@ from ._internal.validation import (
     as_1d_numeric,
     validate_finite,
     validate_non_negative_finite,
+    validate_optional_seed,
     validate_probability,
 )
 
@@ -96,12 +97,8 @@ def _extract_scores_with_index(
 
 
 def _validate_seed(seed: int | None) -> int | None:
-    """Validate an optional integer random seed."""
-    if seed is None:
-        return None
-    if isinstance(seed, bool | np.bool_) or not isinstance(seed, int | np.integer):
-        raise TypeError(f"seed must be an int or None, got {type(seed).__name__}.")
-    return int(seed)
+    """Validate an optional non-negative integer random seed."""
+    return validate_optional_seed("seed", seed)
 
 
 def _validate_polarity(polarity: ScorePolarityChoice) -> ScorePolarity:
@@ -324,13 +321,16 @@ class ScoreCalibrator:
             if groups is None
             else as_group_labels(groups, n_rows=int(raw.shape[0]))
         )
-        normalized = _orient_scores(raw, self._score_polarity)
-        self._calibration_scores = immutable_array(normalized)
-        self._calibration_groups = (
+        # Build every component before publishing state, so a failure (for
+        # example unhashable group labels) leaves the calibrator uncalibrated.
+        calibration_groups = (
             None
             if labels is None
             else CalibrationGroups.from_rows(labels, np.arange(raw.shape[0]))
         )
+        normalized = _orient_scores(raw, self._score_polarity)
+        self._calibration_scores = immutable_array(normalized)
+        self._calibration_groups = calibration_groups
         return self
 
     def normalize_scores(self, scores: ScoreInput) -> np.ndarray | pd.Series:
