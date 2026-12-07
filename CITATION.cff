@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite the preferred citation below."
 title: "nonconform"
 version: "2.1.1"
+date-released: "2026-12-07"
 authors:
   - family-names: "Hennhöfer"
     given-names: "Oliver"
